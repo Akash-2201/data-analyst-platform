@@ -2534,17 +2534,18 @@ export default function App() {
           </div>
 
           {/* ========== VISUALIZE TAB ========== */}
-          <div className="viz-tab-container" style={{ display: activeTab === "visualize" ? "flex" : "none", flex: "1 1 0%", minHeight: 0, flexDirection: "column" }}>
-            <VisualizeTab
-              reportState={vizReportState}
-              setReportState={setVizReportState}
-              datasetId={displayReport.dataset_id}
-              columns={displayReport.columns || []}
-              datasetFilename={displayReport.filename}
-              userId={session?.user?.id || "default"}
-              isActive={activeTab === "visualize"}
-            />
-          </div>
+          {activeTab === "visualize" && (
+            <div className="viz-tab-container" style={{ display: "flex", flex: "1 1 0%", minHeight: 0, flexDirection: "column" }}>
+              <VisualizeTab
+                reportState={vizReportState}
+                setReportState={setVizReportState}
+                datasetId={displayReport.dataset_id}
+                columns={displayReport.columns || []}
+                datasetFilename={displayReport.filename}
+                userId={session?.user?.id || "default"}
+              />
+            </div>
+          )}
         </div>
       )}
 

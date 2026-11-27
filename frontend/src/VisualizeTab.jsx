@@ -13,19 +13,21 @@ export function makeInitialReportState(name) {
 }
 
 export default function VisualizeTab({
+  reportState,
+  setReportState,
   datasetId,
   columns = [],
   datasetFilename = "Dashboard",
   userId = "default",
-  isActive = true,
 }) {
   return (
     <DashboardShell
+      reportState={reportState}
+      setReportState={setReportState}
       datasetId={datasetId}
       columns={columns}
       datasetFilename={datasetFilename}
       userId={userId}
-      isActive={isActive}
       renderTileContent={(tile, extraProps = {}) => (
         <ChartTileContent
           tile={tile}

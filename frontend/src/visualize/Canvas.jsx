@@ -8,7 +8,7 @@ import React, { useRef, useState, useEffect, useMemo, useCallback } from "react"
 import { useDashboard } from "./dashboardContext";
 import { AlignToolbar } from "./AlignToolbar";
 import { exportElementAsPng, exportDataAsCsv } from "./exportService";
-import { clamp, clampTilePx } from "./utils";
+import { clamp } from "./utils";
 
 const RESIZE_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
@@ -76,6 +76,8 @@ export function Canvas({
   const effectiveScale = (zoomMode === "fitWidth" || zoomMode === "fitPage" || zoomMode === "fit")
     ? (fitScale || 1)
     : (typeof zoomMode === "number" ? zoomMode : 1);
+  const scaleRef = useRef(effectiveScale);
+  scaleRef.current = effectiveScale;
 
   useEffect(() => {
     if (setScale && effectiveScale) {
@@ -83,7 +85,7 @@ export function Canvas({
     }
   }, [effectiveScale, setScale]);
 
-  // Ctrl + mousewheel zoom
+  // Ctrl + mousewheel zoom ONLY on canvas viewport (normal wheel passes through)
   useEffect(() => {
     const el = viewportRef.current;
     if (!el || !setZoomMode) return;
@@ -91,12 +93,12 @@ export function Canvas({
       if (!e.ctrlKey) return;
       e.preventDefault();
       const delta = e.deltaY < 0 ? 0.08 : -0.08;
-      const next = Math.min(2.0, Math.max(0.25, Math.round((effectiveScale + delta) * 100) / 100));
+      const next = Math.min(2.0, Math.max(0.25, Math.round((scaleRef.current + delta) * 100) / 100));
       setZoomMode(next);
     };
     el.addEventListener("wheel", handleWheel, { passive: false });
     return () => el.removeEventListener("wheel", handleWheel);
-  }, [effectiveScale, setZoomMode]);
+  }, [setZoomMode]);
 
   // Gesture tracking ref
   const gestureRef = useRef({
@@ -175,12 +177,17 @@ export function Canvas({
     };
 
     const onTileMove = (moveEvt) => handleTilePointerMove(moveEvt);
-    const onTileUp = (upEvt) => {
+    const cleanup = () => {
       window.removeEventListener("pointermove", onTileMove);
       window.removeEventListener("pointerup", onTileUp);
+      if (gestureRef.current.cleanup === cleanup) gestureRef.current.cleanup = null;
+    };
+    const onTileUp = (upEvt) => {
+      cleanup();
       handleTilePointerUp(upEvt);
     };
 
+    gestureRef.current.cleanup = cleanup;
     window.addEventListener("pointermove", onTileMove);
     window.addEventListener("pointerup", onTileUp);
   };
@@ -223,10 +230,12 @@ export function Canvas({
     }
 
     if (primaryPos) {
+      const vp = viewportRef.current;
+      const vpRect = vp ? vp.getBoundingClientRect() : { left: 0, top: 0 };
       setLiveBadge({
         text: `X: ${Math.round(primaryPos.x)}, Y: ${Math.round(primaryPos.y)}`,
-        x: e.clientX,
-        y: e.clientY - 28,
+        x: e.clientX - vpRect.left + (vp ? vp.scrollLeft : 0),
+        y: e.clientY - vpRect.top + (vp ? vp.scrollTop : 0) - 28,
       });
     }
 
@@ -294,12 +303,17 @@ export function Canvas({
     };
 
     const onResizeMove = (moveEvt) => handleResizePointerMove(moveEvt);
-    const onResizeUp = (upEvt) => {
+    const cleanup = () => {
       window.removeEventListener("pointermove", onResizeMove);
       window.removeEventListener("pointerup", onResizeUp);
+      if (gestureRef.current.cleanup === cleanup) gestureRef.current.cleanup = null;
+    };
+    const onResizeUp = (upEvt) => {
+      cleanup();
       handleResizePointerUp(upEvt);
     };
 
+    gestureRef.current.cleanup = cleanup;
     window.addEventListener("pointermove", onResizeMove);
     window.addEventListener("pointerup", onResizeUp);
   };
@@ -360,10 +374,12 @@ export function Canvas({
     const nextDraft = new Map();
     nextDraft.set(g.primaryTileId, { x: newX, y: newY, w: newW, h: newH });
 
+    const vp = viewportRef.current;
+    const vpRect = vp ? vp.getBoundingClientRect() : { left: 0, top: 0 };
     setLiveBadge({
       text: `${Math.round(newW)} × ${Math.round(newH)}`,
-      x: e.clientX,
-      y: e.clientY - 28,
+      x: e.clientX - vpRect.left + (vp ? vp.scrollLeft : 0),
+      y: e.clientY - vpRect.top + (vp ? vp.scrollTop : 0) - 28,
     });
 
     gestureRef.current.latestDraft = nextDraft;
@@ -400,50 +416,13 @@ export function Canvas({
     setLiveBadge(null);
   };
 
-  // Keyboard navigation: arrow nudge & delete
+  // Safety cleanup for any in-flight drag/resize window listeners on unmount
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (mode !== "edit" || selectedTileIds.length === 0) return;
-
-      // Ignore when typing inside input / textarea / select
-      const tag = document.activeElement?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
-
-      const nudgeStep = e.shiftKey ? step * 10 : step;
-
-      let dx = 0;
-      let dy = 0;
-
-      if (e.key === "ArrowLeft") dx = -nudgeStep;
-      else if (e.key === "ArrowRight") dx = nudgeStep;
-      else if (e.key === "ArrowUp") dy = -nudgeStep;
-      else if (e.key === "ArrowDown") dy = nudgeStep;
-      else if (e.key === "Delete" || e.key === "Backspace") {
-        e.preventDefault();
-        dispatch({ type: "DELETE_TILES", payload: { tileIds: selectedTileIds } });
-        return;
-      } else {
-        return;
-      }
-
-      e.preventDefault();
-
-      const updates = [];
-      tiles.forEach((t) => {
-        if (selectedTileIds.includes(t.id)) {
-          const clamped = clampTilePx(t.x + dx, t.y + dy, t.w, t.h, pageW, pageH);
-          updates.push({ tileId: t.id, ...clamped });
-        }
-      });
-
-      if (updates.length > 0) {
-        dispatch({ type: "UPDATE_TILES_LAYOUT", payload: updates });
-      }
+    return () => {
+      if (gestureRef.current.rafId) cancelAnimationFrame(gestureRef.current.rafId);
+      if (gestureRef.current.cleanup) gestureRef.current.cleanup();
     };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mode, selectedTileIds, tiles, step, pageW, pageH, dispatch]);
+  }, []);
 
   const handleCanvasClick = (e) => {
     if (mode !== "edit") return;
@@ -478,7 +457,7 @@ export function Canvas({
       {toastMsg && (
         <div
           className="rpt-toast"
-          style={{ position: "fixed", bottom: 36, left: "50%", transform: "translateX(-50%)", zIndex: 9999 }}
+          style={{ position: "absolute", bottom: 16, left: "50%", transform: "translateX(-50%)", zIndex: 99 }}
         >
           {toastMsg}
         </div>

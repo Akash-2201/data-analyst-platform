@@ -6,7 +6,7 @@
 
 import React, { useReducer, useState, useEffect, useRef, useCallback } from "react";
 import "./visualize.css";
-import { makeInitialDashboard } from "./utils";
+import { makeInitialDashboard, clampTilePx } from "./utils";
 import { dashboardReducer, createInitialState } from "./dashboardReducer";
 import { DashboardProvider } from "./dashboardContext";
 import { TopBar } from "./TopBar";
@@ -22,6 +22,8 @@ import {
 import { generateAutoDashboardPage } from "./autoDashboard";
 
 export function DashboardShell({
+  reportState,
+  setReportState,
   datasetId,
   columns = [],
   datasetFilename = "Dashboard",
@@ -31,12 +33,19 @@ export function DashboardShell({
   onExportPng,
   onExportCsv,
   onGenerateDashboard,
-  isActive = true,
 }) {
   const storageKey = `datalyst_dash_${userId}_${datasetId || "temp"}`;
 
-  // Initialize from localStorage if exists, else create default
+  // Initialize from parent reportState (survives tab unmount/remount), else localStorage, else default
   const getInitialState = () => {
+    if (reportState && reportState.__datasetId === datasetId && Array.isArray(reportState.pages) && reportState.pages.length > 0) {
+      const { __past, __future, __datasetId, __zoomMode, ...cleanPresent } = reportState;
+      return {
+        past: Array.isArray(__past) ? __past : [],
+        present: cleanPresent,
+        future: Array.isArray(__future) ? __future : [],
+      };
+    }
     try {
       if (datasetId) {
         const saved = localStorage.getItem(storageKey);
@@ -61,7 +70,6 @@ export function DashboardShell({
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
   const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [workspaceTop, setWorkspaceTop] = useState(0);
 
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
@@ -104,37 +112,55 @@ export function DashboardShell({
 
   const canvasRef = useRef(null);
   const rootRef = useRef(null);
-  const placeholderRef = useRef(null);
-  const [zoomMode, setZoomMode] = useState("fitWidth"); // "fitWidth" | "fitPage" | number
+  const [zoomMode, setZoomMode] = useState(() => reportState?.__datasetId === datasetId && reportState.__zoomMode !== undefined ? reportState.__zoomMode : "fitPage"); // "fitPage" | "fitWidth" | number
   const [scale, setScale] = useState(1);
   const [fitScale, setFitScale] = useState(1);
 
-  // Measure top offset relative to document top so fixed workspace starts exactly below navbar/tabs
+  // Sync live state to App wrapper so unmounting on tab switch preserves state & history
+  useEffect(() => {
+    if (!setReportState) return;
+    setReportState({
+      ...state.present,
+      __past: state.past,
+      __future: state.future,
+      __datasetId: datasetId,
+      __zoomMode: zoomMode,
+    });
+  }, [state.present, state.past, state.future, datasetId, zoomMode, setReportState]);
+
+  // Measure workspace top offset (in normal flow) for STEP 2 height calculation, and attach rpt-active body class
   const measureTop = useCallback(() => {
-    window.scrollTo(0, 0);
-    if (placeholderRef.current) {
-      const rect = placeholderRef.current.getBoundingClientRect();
-      setWorkspaceTop(Math.max(0, Math.round(rect.top)));
-    }
+    if (!rootRef.current) return;
+    const rect = rootRef.current.getBoundingClientRect();
+    const topVal = document.fullscreenElement ? 0 : Math.max(0, Math.round(rect.top));
+    rootRef.current.style.setProperty("--rpt-top", `${topVal}px`);
   }, []);
 
   useEffect(() => {
-    if (!isActive) {
-      // Not the active tab — ensure body can scroll
-      document.body.style.overflow = "";
-      return;
-    }
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    document.body.classList.add("rpt-active");
+    window.scrollTo(0, 0);
     measureTop();
     window.addEventListener("resize", measureTop);
-    const interval = setInterval(measureTop, 600);
+    const onFsMeasure = () => measureTop();
+    document.addEventListener("fullscreenchange", onFsMeasure);
+    let ro;
+    if (window.ResizeObserver) {
+      ro = new ResizeObserver(measureTop);
+      ro.observe(document.body);
+    }
     return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("resize", measureTop);
-      clearInterval(interval);
+      try {
+        window.removeEventListener("resize", measureTop);
+        document.removeEventListener("fullscreenchange", onFsMeasure);
+        if (ro) ro.disconnect();
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      } finally {
+        document.body.classList.remove("rpt-active");
+      }
     };
-  }, [measureTop, isActive]);
+  }, [measureTop]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -255,51 +281,88 @@ export function DashboardShell({
     }
   }, [datasetId, storageKey, state.present]);
 
-  // Keyboard Shortcuts (Delete, Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+Z, Ctrl+Y)
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      // Don't intercept if inside an input/textarea
-      const tag = e.target?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
+  // ONE keyboard listener attached directly to the workspace root (never window/document)
+  const handleRootKeyDown = useCallback((e) => {
+    const targetEl = e.target;
+    const tag = targetEl?.tagName?.toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || targetEl?.isContentEditable) {
+      return;
+    }
 
-      const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
-      const modKey = isMac ? e.metaKey : e.ctrlKey;
+    const activePg = state.present.pages.find((p) => p.id === state.present.activePageId) || state.present.pages[0];
+    const selectedIds = state.present.selectedTileIds || [];
+    const isEdit = state.present.mode === "edit";
+    const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
+    const modKey = isMac ? e.metaKey : e.ctrlKey;
 
-      if (e.key === "Delete" || e.key === "Backspace") {
-        if (state.present.mode === "edit" && state.present.selectedTileIds.length > 0) {
-          e.preventDefault();
-          dispatch({ type: "DELETE_TILES" });
+    // Arrow key nudge ONLY when in edit mode and at least one tile is selected
+    if (
+      isEdit &&
+      selectedIds.length > 0 &&
+      (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown")
+    ) {
+      e.preventDefault();
+      const step = state.present.settings?.snap ? 20 : 1;
+      const nudgeStep = e.shiftKey ? step * 10 : step;
+      const dx = e.key === "ArrowLeft" ? -nudgeStep : e.key === "ArrowRight" ? nudgeStep : 0;
+      const dy = e.key === "ArrowUp" ? -nudgeStep : e.key === "ArrowDown" ? nudgeStep : 0;
+      const pageW = activePg?.size?.w || 1920;
+      const pageH = activePg?.size?.h || 1080;
+      const updates = [];
+      (activePg?.tiles || []).forEach((t) => {
+        if (selectedIds.includes(t.id)) {
+          const clamped = clampTilePx(t.x + dx, t.y + dy, t.w, t.h, pageW, pageH);
+          updates.push({ tileId: t.id, ...clamped });
         }
-      } else if (modKey && e.key.toLowerCase() === "z" && !e.shiftKey) {
-        e.preventDefault();
-        dispatch({ type: "UNDO" });
-      } else if ((modKey && e.key.toLowerCase() === "y") || (modKey && e.shiftKey && e.key.toLowerCase() === "z")) {
-        e.preventDefault();
-        dispatch({ type: "REDO" });
-      } else if (modKey && e.key.toLowerCase() === "c") {
-        if (state.present.selectedTileIds.length > 0) {
-          e.preventDefault();
-          dispatch({ type: "COPY_TILES" });
-        }
-      } else if (modKey && e.key.toLowerCase() === "v") {
-        if (state.present.mode === "edit" && state.present.clipboard) {
-          e.preventDefault();
-          dispatch({ type: "PASTE_TILES" });
-        }
-      } else if (modKey && e.key.toLowerCase() === "d") {
-        if (state.present.mode === "edit" && state.present.selectedTileIds.length > 0) {
-          e.preventDefault();
-          dispatch({ type: "DUPLICATE_TILES" });
-        }
-      } else if (modKey && e.shiftKey && e.key.toLowerCase() === "t") {
-        e.preventDefault();
-        handleToggleTheme();
+      });
+      if (updates.length > 0) {
+        dispatch({ type: "UPDATE_TILES_LAYOUT", payload: updates });
       }
-    };
+      return;
+    }
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [state.present.mode, state.present.selectedTileIds, state.present.clipboard, handleToggleTheme]);
+    if (e.key === "Delete" || e.key === "Backspace") {
+      if (isEdit && selectedIds.length > 0) {
+        e.preventDefault();
+        dispatch({ type: "DELETE_TILES" });
+      }
+    } else if (modKey && e.key.toLowerCase() === "z" && !e.shiftKey) {
+      e.preventDefault();
+      dispatch({ type: "UNDO" });
+    } else if ((modKey && e.key.toLowerCase() === "y") || (modKey && e.shiftKey && e.key.toLowerCase() === "z")) {
+      e.preventDefault();
+      dispatch({ type: "REDO" });
+    } else if (modKey && e.key.toLowerCase() === "c") {
+      if (selectedIds.length > 0 && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        dispatch({ type: "COPY_TILES" });
+      }
+    } else if (modKey && e.key.toLowerCase() === "v") {
+      if (isEdit && state.present.clipboard?.length > 0) {
+        e.preventDefault();
+        dispatch({ type: "PASTE_TILES" });
+      }
+    } else if (modKey && e.key.toLowerCase() === "d") {
+      if (isEdit && selectedIds.length > 0) {
+        e.preventDefault();
+        dispatch({ type: "DUPLICATE_TILES" });
+      }
+    } else if (modKey && e.shiftKey && e.key.toLowerCase() === "t") {
+      e.preventDefault();
+      handleToggleTheme();
+    }
+  }, [state.present, handleToggleTheme]);
+
+  const handleRootPointerDown = useCallback((e) => {
+    const t = e.target;
+    const tag = t?.tagName?.toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || t?.isContentEditable) {
+      return;
+    }
+    if (rootRef.current && document.activeElement !== rootRef.current) {
+      rootRef.current.focus({ preventScroll: true });
+    }
+  }, []);
 
   const contextValue = {
     state,
@@ -318,49 +381,39 @@ export function DashboardShell({
 
   return (
     <DashboardProvider value={contextValue}>
-      {/* Normal flow placeholder to measure top offset below tabs & navbar */}
-      <div ref={placeholderRef} style={{ width: "100%", height: 0, visibility: "hidden" }} />
-
-      {/* Floating Toast */}
-      {toastMsg && (
-        <div
-          className="rpt-toast"
-          style={{
-            position: "fixed",
-            bottom: 32,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 9999,
-            background: "#8b5cf6",
-            color: "#ffffff",
-            padding: "8px 18px",
-            borderRadius: 20,
-            fontSize: 12,
-            fontWeight: 600,
-            boxShadow: "0 6px 20px rgba(0,0,0,0.5)",
-            pointerEvents: "none",
-          }}
-        >
-          {toastMsg}
-        </div>
-      )}
-
-      {/* Fixed Fullscreen Workspace */}
+      {/* Normal-flow Workspace Root */}
       <div
         ref={rootRef}
+        tabIndex={-1}
+        onKeyDown={handleRootKeyDown}
+        onPointerDown={handleRootPointerDown}
         className="rpt-dashboard-root"
         data-theme={theme}
-        style={{
-          position: "fixed",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          top: isFullscreen ? 0 : `${workspaceTop}px`,
-          zIndex: 40,
-          width: "100vw",
-          height: isFullscreen ? "100vh" : `calc(100vh - ${workspaceTop}px)`,
-        }}
+        style={isFullscreen ? { height: "100dvh", width: "100vw" } : undefined}
       >
+        {/* Floating Toast (scoped inside workspace root, no position:fixed) */}
+        {toastMsg && (
+          <div
+            className="rpt-toast"
+            style={{
+              position: "absolute",
+              bottom: 44,
+              left: "50%",
+              transform: "translateX(-50%)",
+              zIndex: 300,
+              background: "#8b5cf6",
+              color: "#ffffff",
+              padding: "8px 18px",
+              borderRadius: 20,
+              fontSize: 12,
+              fontWeight: 600,
+              boxShadow: "0 6px 20px rgba(0,0,0,0.5)",
+              pointerEvents: "none",
+            }}
+          >
+            {toastMsg}
+          </div>
+        )}
         {/* LEFT PANEL (240px) */}
         <LeftPanel
           columns={columns}
