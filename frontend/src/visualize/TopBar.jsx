@@ -27,24 +27,73 @@ export function TopBar({
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameVal, setNameVal] = useState(present.name);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
   const [exportTheme, setExportTheme] = useState("current");
-  const exportMenuRef = useRef(null);
+  // Responsive tiers via ResizeObserver:
+  // 0 = full labels, 1 = icon-only labels, 2 = secondary items moved to "..." menu
+  const [respTier, setRespTier] = useState(0);
+  const [scrollXMode, setScrollXMode] = useState(false);
+
+  const barRef = useRef(null);
+  const outerRef = useRef(null);
+  const exportBtnRef = useRef(null);
+  const overflowBtnRef = useRef(null);
+  const [menuPos, setMenuPos] = useState({ right: 8 });
 
   useEffect(() => {
     setNameVal(present.name);
   }, [present.name]);
 
+  // ResizeObserver on the bar itself to progressively adapt without overlapping
   useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+
+    const evaluateWidth = () => {
+      const w = bar.clientWidth;
+      const winSmall = window.innerWidth < 900;
+      setScrollXMode(winSmall || w < 520);
+      if (w < 640) {
+        setRespTier(2);
+      } else if (w < 1120) {
+        setRespTier(1);
+      } else {
+        setRespTier(0);
+      }
+    };
+
+    evaluateWidth();
+    let ro;
+    if (window.ResizeObserver) {
+      ro = new ResizeObserver(evaluateWidth);
+      ro.observe(bar);
+    }
+    window.addEventListener("resize", evaluateWidth);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener("resize", evaluateWidth);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!exportMenuOpen && !overflowMenuOpen) return;
     function handleClickOutside(e) {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target)) {
+      if (outerRef.current && !outerRef.current.contains(e.target)) {
         setExportMenuOpen(false);
+        setOverflowMenuOpen(false);
       }
     }
-    if (exportMenuOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
+    document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [exportMenuOpen]);
+  }, [exportMenuOpen, overflowMenuOpen]);
+
+  const openPopoverRight = (btnEl) => {
+    const outer = outerRef.current;
+    if (!outer || !btnEl) return 8;
+    const oRect = outer.getBoundingClientRect();
+    const bRect = btnEl.getBoundingClientRect();
+    return Math.max(8, Math.round(oRect.right - bRect.right));
+  };
 
   const handleNameBlur = () => {
     setIsEditingName(false);
@@ -64,21 +113,31 @@ export function TopBar({
     }
   };
 
+  const showLabels = respTier === 0;
+  const moveSecondaryToOverflow = respTier >= 2;
+  const isEdit = present.mode === "edit";
+
   return (
-    <header className="rpt-topbar">
-      {/* Left: Toggle left panel + Editable Title + Save + Undo/Redo */}
-      <div className="rpt-topbar-left">
+    <div className="rpt-topbar-outer" ref={outerRef}>
+      <header
+        ref={barRef}
+        data-rpt="topbar"
+        className={`rpt-topbar ${showLabels ? "" : "compact-labels"} ${scrollXMode ? "scroll-x" : ""}`}
+      >
+        {/* Mobile drawer toggle (hidden > 768px) */}
         {toggleLeftDrawer && (
           <button
             type="button"
-            className="rpt-btn rpt-toggle-panel-btn"
+            className="rpt-btn rpt-mobile-drawer-btn"
             onClick={toggleLeftDrawer}
-            title="Toggle Visualizations & Fields (Left Panel)"
+            title="Toggle Build Panel"
+            aria-label="Toggle Build Panel"
           >
             ☰
           </button>
         )}
 
+        {/* 1. Dashboard Name (flex: 1 1 140px; min: 100px; max: 260px) */}
         <div className="rpt-dash-name-wrap">
           {isEditingName ? (
             <input
@@ -102,31 +161,37 @@ export function TopBar({
           )}
         </div>
 
+        <span className="rpt-bar-divider" aria-hidden="true" />
+
+        {/* 2. Save */}
         <button
           type="button"
           className="rpt-btn"
           onClick={onSave}
           disabled={isSaving}
-          title="Save dashboard to local storage"
+          title="Save dashboard"
+          aria-label="Save dashboard"
         >
           <span className="rpt-btn-icon">💾</span>
-          <span className="rpt-btn-label"> Save</span>
+          {showLabels && <span className="rpt-btn-label">Save</span>}
         </button>
-        {saveTime && (
-          <span className="rpt-save-status">
-            Saved {saveTime}
-          </span>
+        {showLabels && saveTime && (
+          <span className="rpt-save-status">Saved {saveTime}</span>
         )}
 
+        <span className="rpt-bar-divider" aria-hidden="true" />
+
+        {/* 3. Undo, Redo, [Paste] */}
         <button
           type="button"
           className="rpt-btn"
           disabled={past.length === 0}
           onClick={() => dispatch({ type: "UNDO" })}
           title="Undo (Ctrl+Z)"
+          aria-label="Undo"
         >
           <span className="rpt-btn-icon">↩</span>
-          <span className="rpt-btn-label-secondary"> Undo</span>
+          {showLabels && <span className="rpt-btn-label">Undo</span>}
         </button>
         <button
           type="button"
@@ -134,77 +199,72 @@ export function TopBar({
           disabled={future.length === 0}
           onClick={() => dispatch({ type: "REDO" })}
           title="Redo (Ctrl+Y)"
+          aria-label="Redo"
         >
           <span className="rpt-btn-icon">↪</span>
-          <span className="rpt-btn-label-secondary"> Redo</span>
+          {showLabels && <span className="rpt-btn-label">Redo</span>}
         </button>
-      </div>
-
-      {/* Center: Edit / View Mode Toggle (+ Paste, Snap, Grid in edit mode) */}
-      <div className="rpt-topbar-center">
-        <div className="rpt-mode-toggle">
+        {!moveSecondaryToOverflow && (
           <button
             type="button"
-            className={`rpt-mode-btn ${present.mode === "edit" ? "active edit" : ""}`}
+            className="rpt-btn"
+            disabled={!isEdit || !present.clipboard || present.clipboard.length === 0}
+            onClick={() => dispatch({ type: "PASTE_TILES" })}
+            title="Paste (Ctrl+V)"
+            aria-label="Paste"
+          >
+            <span className="rpt-btn-icon">📋</span>
+            {showLabels && (
+              <span className="rpt-btn-label">
+                Paste{present.clipboard?.length ? ` (${present.clipboard.length})` : ""}
+              </span>
+            )}
+          </button>
+        )}
+
+        <span className="rpt-bar-divider" aria-hidden="true" />
+
+        {/* 4. Segmented Edit | View toggle, [Snap], [Grid] */}
+        <div className="rpt-mode-toggle" role="group" aria-label="Mode selector">
+          <button
+            type="button"
+            className={`rpt-mode-btn ${isEdit ? "active edit" : ""}`}
             onClick={() => dispatch({ type: "SET_MODE", payload: "edit" })}
           >
             Edit
           </button>
           <button
             type="button"
-            className={`rpt-mode-btn ${present.mode === "view" ? "active" : ""}`}
+            className={`rpt-mode-btn ${!isEdit ? "active" : ""}`}
             onClick={() => dispatch({ type: "SET_MODE", payload: "view" })}
           >
             View
           </button>
         </div>
 
-        <span
-          className={`rpt-mode-badge ${present.mode === "edit" ? "edit" : "view"}`}
-          style={{
-            fontSize: 10,
-            fontWeight: 600,
-            padding: "2px 8px",
-            borderRadius: 12,
-            background: present.mode === "edit" ? "rgba(139, 92, 246, 0.15)" : "rgba(16, 185, 129, 0.15)",
-            color: present.mode === "edit" ? "#c4b5fd" : "#6ee7b7",
-            border: `1px solid ${present.mode === "edit" ? "rgba(139, 92, 246, 0.3)" : "rgba(16, 185, 129, 0.3)"}`,
-          }}
-        >
-          {present.mode === "edit" ? "✏️ Edit Mode" : "👁️ View Mode"}
-        </span>
-
-        {present.mode === "edit" && (
+        {!moveSecondaryToOverflow && (
           <>
             <button
               type="button"
-              className="rpt-btn"
-              disabled={!present.clipboard || present.clipboard.length === 0}
-              onClick={() => dispatch({ type: "PASTE_TILES" })}
-              title="Paste (Ctrl+V)"
-            >
-              <span className="rpt-btn-icon">📋</span>
-              <span className="rpt-btn-label-secondary"> Paste{present.clipboard?.length ? ` (${present.clipboard.length})` : ""}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`rpt-btn ${present.settings?.snap ? "rpt-btn-primary" : ""}`}
+              className={`rpt-btn ${isEdit && present.settings?.snap ? "rpt-btn-primary" : ""}`}
+              disabled={!isEdit}
               onClick={() =>
                 dispatch({
                   type: "SET_SETTINGS",
                   payload: { snap: !present.settings?.snap },
                 })
               }
-              title="Toggle Snap to Grid (20px vs 4px)"
+              title="Toggle Snap to Grid"
+              aria-label="Snap to Grid"
             >
               <span className="rpt-btn-icon">🧲</span>
-              <span className="rpt-btn-label-secondary"> Snap</span>
+              {showLabels && <span className="rpt-btn-label">Snap</span>}
             </button>
 
             <button
               type="button"
-              className={`rpt-btn ${present.settings?.showGrid ? "rpt-btn-primary" : ""}`}
+              className={`rpt-btn ${isEdit && present.settings?.showGrid ? "rpt-btn-primary" : ""}`}
+              disabled={!isEdit}
               onClick={() =>
                 dispatch({
                   type: "SET_SETTINGS",
@@ -212,151 +272,74 @@ export function TopBar({
                 })
               }
               title="Toggle Grid Dots"
+              aria-label="Toggle Grid"
             >
               <span className="rpt-btn-icon">▦</span>
-              <span className="rpt-btn-label-secondary"> Grid</span>
+              {showLabels && <span className="rpt-btn-label">Grid</span>}
             </button>
           </>
         )}
-      </div>
 
-      {/* Right: Generate (renamed from Generate Dashboard) + Export Menu + Right drawer toggle */}
-      <div className="rpt-topbar-right">
+        <span className="rpt-bar-divider" aria-hidden="true" />
+
+        {/* 5. Generate, Export */}
         <button
           type="button"
           className="rpt-btn rpt-btn-primary"
           onClick={onGenerateDashboard}
           title="Generate Dashboard"
+          aria-label="Generate Dashboard"
         >
           <span className="rpt-btn-icon">✨</span>
-          <span className="rpt-btn-label"> Generate</span>
+          {showLabels && <span className="rpt-btn-label">Generate</span>}
         </button>
 
-        <div className="rpt-export-wrapper" style={{ position: "relative" }} ref={exportMenuRef}>
+        <button
+          ref={exportBtnRef}
+          type="button"
+          className="rpt-btn"
+          onClick={() => {
+            setOverflowMenuOpen(false);
+            setMenuPos({ right: openPopoverRight(exportBtnRef.current) });
+            setExportMenuOpen((v) => !v);
+          }}
+          title="Export Dashboard"
+        >
+          <span>Export ▾</span>
+        </button>
+
+        <span className="rpt-bar-divider" aria-hidden="true" />
+
+        {/* 6. Theme, Fullscreen (or "..." overflow when Tier 2) */}
+        {moveSecondaryToOverflow && (
           <button
+            ref={overflowBtnRef}
             type="button"
             className="rpt-btn"
-            onClick={() => setExportMenuOpen(!exportMenuOpen)}
+            onClick={() => {
+              setExportMenuOpen(false);
+              setMenuPos({ right: openPopoverRight(overflowBtnRef.current) });
+              setOverflowMenuOpen((v) => !v);
+            }}
+            title="More toolbar options"
+            aria-label="More toolbar options"
           >
-            Export ▾
+            ⋯
           </button>
+        )}
 
-          {exportMenuOpen && (
-            <div
-              className="rpt-export-menu"
-              style={{
-                position: "absolute",
-                top: "100%",
-                right: 0,
-                marginTop: 4,
-                backgroundColor: "var(--rpt-panel, #18181b)",
-                border: "1px solid var(--rpt-border, #27272a)",
-                borderRadius: 6,
-                boxShadow: "0 10px 25px rgba(0,0,0,0.5)",
-                zIndex: 100,
-                minWidth: 180,
-                padding: "4px 0",
-              }}
-            >
-              <div style={{ padding: "6px 14px 8px 14px", borderBottom: "1px solid var(--rpt-border, #27272a)" }}>
-                <div style={{ fontSize: 10, color: "var(--rpt-muted, #a1a1aa)", textTransform: "uppercase", fontWeight: 700, marginBottom: 4 }}>
-                  Export Theme
-                </div>
-                <select
-                  value={exportTheme}
-                  onChange={(e) => setExportTheme(e.target.value)}
-                  style={{
-                    width: "100%",
-                    background: "var(--rpt-panel-2, #18181b)",
-                    border: "1px solid var(--rpt-border, #27272a)",
-                    color: "var(--rpt-text, #f4f4f5)",
-                    borderRadius: 4,
-                    padding: "3px 6px",
-                    fontSize: 11,
-                    outline: "none",
-                  }}
-                >
-                  <option value="current">Current ({theme})</option>
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                </select>
-              </div>
-
-              <button
-                type="button"
-                className="rpt-export-menu-item"
-                style={{
-                  width: "100%",
-                  textAlign: "left",
-                  padding: "8px 14px",
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--rpt-text, #e4e4e7)",
-                  fontSize: 12,
-                  cursor: "pointer",
-                }}
-                onClick={() => {
-                  setExportMenuOpen(false);
-                  onExportPdf?.(exportTheme);
-                }}
-              >
-                📄 Export PDF (All Pages)
-              </button>
-              <button
-                type="button"
-                className="rpt-export-menu-item"
-                style={{
-                  width: "100%",
-                  textAlign: "left",
-                  padding: "8px 14px",
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--rpt-text, #e4e4e7)",
-                  fontSize: 12,
-                  cursor: "pointer",
-                }}
-                onClick={() => {
-                  setExportMenuOpen(false);
-                  onExportPng?.(exportTheme);
-                }}
-              >
-                🖼️ Export PNG (Current Page)
-              </button>
-              <button
-                type="button"
-                className="rpt-export-menu-item"
-                style={{
-                  width: "100%",
-                  textAlign: "left",
-                  padding: "8px 14px",
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--rpt-text, #e4e4e7)",
-                  fontSize: 12,
-                  cursor: "pointer",
-                }}
-                onClick={() => {
-                  setExportMenuOpen(false);
-                  onExportCsv?.();
-                }}
-              >
-                📊 Export CSV Data
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Theme Toggle Button (☀️ / 🌙, Ctrl+Shift+T) */}
-        <button
-          type="button"
-          className="rpt-btn rpt-theme-toggle-btn"
-          onClick={() => onToggleTheme?.()}
-          title={`Switch to ${theme === "light" ? "dark" : "light"} theme (Ctrl+Shift+T)`}
-          aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
-        >
-          <span className="rpt-btn-icon">{theme === "light" ? "🌙" : "☀️"}</span>
-          <span className="rpt-btn-label-secondary">{theme === "light" ? "Dark" : "Light"}</span>
-        </button>
+        {!moveSecondaryToOverflow && (
+          <button
+            type="button"
+            className="rpt-btn rpt-theme-toggle-btn"
+            onClick={() => onToggleTheme?.()}
+            title={`Switch to ${theme === "light" ? "dark" : "light"} theme (Ctrl+Shift+T)`}
+            aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+          >
+            <span className="rpt-btn-icon">{theme === "light" ? "🌙" : "☀️"}</span>
+            {showLabels && <span className="rpt-btn-label">{theme === "light" ? "Dark" : "Light"}</span>}
+          </button>
+        )}
 
         {onToggleFullscreen && (
           <button
@@ -364,23 +347,131 @@ export function TopBar({
             className="rpt-btn"
             onClick={onToggleFullscreen}
             title={isFullscreen ? "Exit Fullscreen (Esc)" : "Fullscreen Workspace"}
+            aria-label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
           >
-            <span>{isFullscreen ? "🗗" : "⛶"}</span>
-            <span className="rpt-btn-label-secondary">{isFullscreen ? "Exit" : "Full"}</span>
+            <span className="rpt-btn-icon">{isFullscreen ? "🗗" : "⛶"}</span>
+            {showLabels && <span className="rpt-btn-label">{isFullscreen ? "Exit" : "Full"}</span>}
           </button>
         )}
 
         {toggleRightDrawer && (
           <button
             type="button"
-            className="rpt-btn rpt-toggle-panel-btn"
+            className="rpt-btn rpt-mobile-drawer-btn"
             onClick={toggleRightDrawer}
-            title="Toggle Format & Data (Right Panel)"
+            title="Toggle Properties Panel"
+            aria-label="Toggle Properties Panel"
           >
             ▤
           </button>
         )}
-      </div>
-    </header>
+      </header>
+
+      {/* Export Menu Popover (outside bar header so scroll-x never clips it) */}
+      {exportMenuOpen && (
+        <div className="rpt-export-menu" style={{ right: menuPos.right }}>
+          <div style={{ padding: "6px 14px 8px 14px", borderBottom: "1px solid var(--rpt-border)" }}>
+            <div style={{ fontSize: 10, color: "var(--rpt-muted)", textTransform: "uppercase", fontWeight: 700, marginBottom: 4 }}>
+              Export Theme
+            </div>
+            <select
+              value={exportTheme}
+              onChange={(e) => setExportTheme(e.target.value)}
+              style={{
+                width: "100%",
+                border: "1px solid var(--rpt-border)",
+                borderRadius: 4,
+                padding: "3px 6px",
+                fontSize: 11,
+                outline: "none",
+              }}
+            >
+              <option value="current">Current ({theme})</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </div>
+          <button
+            type="button"
+            className="rpt-export-menu-item"
+            onClick={() => {
+              setExportMenuOpen(false);
+              onExportPdf?.(exportTheme);
+            }}
+          >
+            📄 Export PDF (All Pages)
+          </button>
+          <button
+            type="button"
+            className="rpt-export-menu-item"
+            onClick={() => {
+              setExportMenuOpen(false);
+              onExportPng?.(exportTheme);
+            }}
+          >
+            🖼️ Export PNG (Current Page)
+          </button>
+          <button
+            type="button"
+            className="rpt-export-menu-item"
+            onClick={() => {
+              setExportMenuOpen(false);
+              onExportCsv?.();
+            }}
+          >
+            📊 Export CSV Data
+          </button>
+        </div>
+      )}
+
+      {/* "..." Overflow Menu Popover for Tier 2 narrow bars */}
+      {overflowMenuOpen && moveSecondaryToOverflow && (
+        <div className="rpt-export-menu" style={{ right: menuPos.right }}>
+          <button
+            type="button"
+            className="rpt-export-menu-item"
+            disabled={!isEdit || !present.clipboard || present.clipboard.length === 0}
+            onClick={() => {
+              setOverflowMenuOpen(false);
+              dispatch({ type: "PASTE_TILES" });
+            }}
+          >
+            📋 Paste{present.clipboard?.length ? ` (${present.clipboard.length})` : ""}
+          </button>
+          <button
+            type="button"
+            className="rpt-export-menu-item"
+            disabled={!isEdit}
+            onClick={() => {
+              setOverflowMenuOpen(false);
+              dispatch({ type: "SET_SETTINGS", payload: { snap: !present.settings?.snap } });
+            }}
+          >
+            🧲 Snap: {present.settings?.snap ? "ON" : "OFF"}
+          </button>
+          <button
+            type="button"
+            className="rpt-export-menu-item"
+            disabled={!isEdit}
+            onClick={() => {
+              setOverflowMenuOpen(false);
+              dispatch({ type: "SET_SETTINGS", payload: { showGrid: !present.settings?.showGrid } });
+            }}
+          >
+            ▦ Grid: {present.settings?.showGrid ? "ON" : "OFF"}
+          </button>
+          <button
+            type="button"
+            className="rpt-export-menu-item"
+            onClick={() => {
+              setOverflowMenuOpen(false);
+              onToggleTheme?.();
+            }}
+          >
+            {theme === "light" ? "🌙 Switch to Dark" : "☀️ Switch to Light"}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
