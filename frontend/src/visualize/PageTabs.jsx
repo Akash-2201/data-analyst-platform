@@ -4,7 +4,7 @@
  * Hide/Show toggle, and Reorder.
  */
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useDashboard } from "./dashboardContext";
 
 export function PageTabs() {
@@ -17,31 +17,54 @@ export function PageTabs() {
   const [renameText, setRenameText] = useState("");
   const [draggedIdx, setDraggedIdx] = useState(null);
   const [showZoomMenu, setShowZoomMenu] = useState(false);
+  const [openPageMenu, setOpenPageMenu] = useState(null); // { pageId, left }
+  const footerRef = useRef(null);
+  const zoomWrapRef = useRef(null);
 
   const ZOOM_PRESETS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
+  useEffect(() => {
+    if (!showZoomMenu && !openPageMenu) return;
+    const onDocDown = (e) => {
+      if (openPageMenu && footerRef.current && !footerRef.current.contains(e.target)) {
+        setOpenPageMenu(null);
+      }
+      if (showZoomMenu && zoomWrapRef.current && !zoomWrapRef.current.contains(e.target)) {
+        setShowZoomMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocDown);
+    return () => document.removeEventListener("mousedown", onDocDown);
+  }, [showZoomMenu, openPageMenu]);
+
+  const currentPct = Math.round((scale || fitScale || 1) * 100);
+
   const handleZoomOut = () => {
     if (!setZoomMode) return;
-    const cur = zoomMode === "fit" ? (fitScale || 1) : (scale || 1);
-    const lower = ZOOM_PRESETS.filter((p) => p < cur - 0.03);
-    const target = lower.length > 0 ? lower[lower.length - 1] : 0.3;
-    setZoomMode(target);
+    const cur = (zoomMode === "fit" || zoomMode === "fitPage" || zoomMode === "fitWidth")
+      ? (fitScale || scale || 1)
+      : (scale || 1);
+    const nextPct = Math.max(25, Math.round((cur * 100 - 10) / 5) * 5);
+    setZoomMode(nextPct / 100);
   };
 
   const handleZoomIn = () => {
     if (!setZoomMode) return;
-    const cur = zoomMode === "fit" ? (fitScale || 1) : (scale || 1);
-    const higher = ZOOM_PRESETS.filter((p) => p > cur + 0.03);
-    const target = higher.length > 0 ? higher[0] : 2.0;
-    setZoomMode(target);
+    const cur = (zoomMode === "fit" || zoomMode === "fitPage" || zoomMode === "fitWidth")
+      ? (fitScale || scale || 1)
+      : (scale || 1);
+    const nextPct = Math.min(200, Math.round((cur * 100 + 10) / 5) * 5);
+    setZoomMode(nextPct / 100);
   };
 
   // In view mode, filter out hidden pages
   const visiblePages = mode === "view" ? pages.filter((p) => !p.hidden) : pages;
+  const activeIdx = Math.max(0, visiblePages.findIndex((p) => p.id === activePageId));
 
   const handleStartRename = (page, e) => {
-    e.stopPropagation();
+    if (e) e.stopPropagation();
     if (mode === "view") return;
+    setOpenPageMenu(null);
     setEditingPageId(page.id);
     setRenameText(page.name);
   };
@@ -57,7 +80,8 @@ export function PageTabs() {
   };
 
   const handleDeletePage = (pageId, pageName, e) => {
-    e.stopPropagation();
+    if (e) e.stopPropagation();
+    setOpenPageMenu(null);
     if (pages.length <= 1) {
       alert("Dashboard must have at least one page.");
       return;
@@ -69,13 +93,26 @@ export function PageTabs() {
   };
 
   const handleDuplicatePage = (pageId, e) => {
-    e.stopPropagation();
+    if (e) e.stopPropagation();
+    setOpenPageMenu(null);
     dispatch({ type: "DUPLICATE_PAGE", payload: { pageId } });
   };
 
   const handleToggleHide = (pageId, e) => {
-    e.stopPropagation();
+    if (e) e.stopPropagation();
+    setOpenPageMenu(null);
     dispatch({ type: "TOGGLE_HIDE_PAGE", payload: { pageId } });
+  };
+
+  const handleMovePage = (idx, dir, e) => {
+    if (e) e.stopPropagation();
+    setOpenPageMenu(null);
+    const dest = idx + dir;
+    if (dest < 0 || dest >= pages.length) return;
+    dispatch({
+      type: "REORDER_PAGES",
+      payload: { sourceIndex: idx, destIndex: dest },
+    });
   };
 
   // Drag to reorder
@@ -95,137 +132,190 @@ export function PageTabs() {
     setDraggedIdx(idx);
   };
 
+  const openMenuForPage = (page, e) => {
+    e.stopPropagation();
+    if (openPageMenu?.pageId === page.id) {
+      setOpenPageMenu(null);
+      return;
+    }
+    const fRect = footerRef.current?.getBoundingClientRect();
+    const bRect = e.currentTarget.getBoundingClientRect();
+    const left = fRect ? Math.max(4, Math.min(fRect.width - 150, bRect.left - fRect.left)) : 8;
+    setOpenPageMenu({ pageId: page.id, left });
+  };
+
+  const menuPage = openPageMenu ? pages.find((p) => p.id === openPageMenu.pageId) : null;
+  const menuPageIdx = menuPage ? pages.findIndex((p) => p.id === menuPage.id) : -1;
+
   return (
-    <footer className="rpt-page-tabs">
-      {visiblePages.map((page, idx) => {
-        const isActive = page.id === activePageId;
-        const isEditing = editingPageId === page.id;
+    <footer ref={footerRef} className="rpt-page-tabs" data-rpt="statusbar">
+      {/* Left: Scrollable Page Tabs + '+' Button + 'Page X of Y' */}
+      <div className="rpt-tabs-scroll">
+        {visiblePages.map((page, idx) => {
+          const isActive = page.id === activePageId;
+          const isEditing = editingPageId === page.id;
 
-        return (
-          <div
-            key={page.id}
-            className={`rpt-page-tab ${isActive ? "active" : ""} ${page.hidden ? "hidden-page" : ""}`}
-            onClick={() => dispatch({ type: "SET_ACTIVE_PAGE", payload: page.id })}
-            onDoubleClick={(e) => handleStartRename(page, e)}
-            draggable={mode === "edit"}
-            onDragStart={(e) => handleDragStart(idx, e)}
-            onDragOver={(e) => handleDragOver(idx, e)}
-            title={mode === "edit" ? "Double-click to rename, drag to reorder" : page.name}
+          return (
+            <div
+              key={page.id}
+              className={`rpt-page-tab ${isActive ? "active" : ""} ${page.hidden ? "hidden-page" : ""}`}
+              onClick={() => dispatch({ type: "SET_ACTIVE_PAGE", payload: page.id })}
+              onDoubleClick={(e) => handleStartRename(page, e)}
+              draggable={mode === "edit" && !isEditing}
+              onDragStart={(e) => handleDragStart(idx, e)}
+              onDragOver={(e) => handleDragOver(idx, e)}
+              title={mode === "edit" ? "Double-click to rename, drag to reorder" : page.name}
+            >
+              {isEditing ? (
+                <input
+                  type="text"
+                  value={renameText}
+                  onChange={(e) => setRenameText(e.target.value)}
+                  onBlur={() => handleFinishRename(page.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleFinishRename(page.id);
+                    if (e.key === "Escape") setEditingPageId(null);
+                  }}
+                  autoFocus
+                  style={{
+                    border: "1px solid var(--rpt-accent)",
+                    fontSize: 11,
+                    padding: "1px 4px",
+                    borderRadius: 3,
+                    outline: "none",
+                    width: 90,
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                />
+              ) : (
+                <span className="rpt-page-tab-name">
+                  {page.name}{page.hidden ? " (Hidden)" : ""}
+                </span>
+              )}
+
+              {mode === "edit" && !isEditing && (
+                <button
+                  type="button"
+                  className="rpt-tab-action-btn"
+                  onClick={(e) => openMenuForPage(page, e)}
+                  title="Page options"
+                  aria-label={`Page options for ${page.name}`}
+                >
+                  ⋮
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        {mode === "edit" && (
+          <button
+            type="button"
+            className="rpt-add-tab-btn"
+            onClick={() => dispatch({ type: "ADD_PAGE" })}
+            title="Add a new empty page"
+            aria-label="Add Page"
           >
-            {isEditing ? (
-              <input
-                type="text"
-                value={renameText}
-                onChange={(e) => setRenameText(e.target.value)}
-                onBlur={() => handleFinishRename(page.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleFinishRename(page.id);
-                  if (e.key === "Escape") setEditingPageId(null);
-                }}
-                autoFocus
-                style={{
-                  background: "#18181b",
-                  border: "1px solid #8b5cf6",
-                  color: "#f4f4f5",
-                  fontSize: 12,
-                  padding: "1px 4px",
-                  borderRadius: 3,
-                  outline: "none",
-                }}
-                onClick={(e) => e.stopPropagation()}
-              />
-            ) : (
-              <span>{page.name}</span>
-            )}
+            +
+          </button>
+        )}
 
-            {/* Actions visible only in Edit mode */}
-            {mode === "edit" && (
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 2, marginLeft: 4 }}>
-                {/* Hide / Unhide button */}
-                <button
-                  type="button"
-                  className="rpt-tab-action-btn"
-                  onClick={(e) => handleToggleHide(page.id, e)}
-                  title={page.hidden ? "Page is hidden (click to unhide)" : "Hide page from view mode"}
-                >
-                  {page.hidden ? "👁️‍🗨️" : "👁️"}
-                </button>
+        <span className="rpt-page-counter">
+          Page {activeIdx + 1} of {visiblePages.length}
+        </span>
+      </div>
 
-                {/* Duplicate button */}
-                <button
-                  type="button"
-                  className="rpt-tab-action-btn"
-                  onClick={(e) => handleDuplicatePage(page.id, e)}
-                  title="Duplicate page"
-                >
-                  📋
-                </button>
-
-                {/* Delete button (if more than 1 page) */}
-                {pages.length > 1 && (
-                  <button
-                    type="button"
-                    className="rpt-tab-action-btn"
-                    onClick={(e) => handleDeletePage(page.id, page.name, e)}
-                    title="Delete page"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        );
-      })}
-
-      {/* Add Page Button */}
-      {mode === "edit" && (
-        <button
-          type="button"
-          className="rpt-add-tab-btn"
-          onClick={() => dispatch({ type: "ADD_PAGE" })}
-          title="Add a new empty page"
+      {/* Per-tab popover menu anchored in footer (no clipping, no position:fixed) */}
+      {openPageMenu && menuPage && mode === "edit" && (
+        <div
+          className="rpt-page-popover"
+          style={{ left: openPageMenu.left }}
+          onClick={(e) => e.stopPropagation()}
         >
-          + Add Page
-        </button>
+          <button type="button" className="rpt-zoom-menu-item" onClick={(e) => handleStartRename(menuPage, e)}>
+            Rename
+          </button>
+          <button type="button" className="rpt-zoom-menu-item" onClick={(e) => handleDuplicatePage(menuPage.id, e)}>
+            Duplicate page
+          </button>
+          <button type="button" className="rpt-zoom-menu-item" onClick={(e) => handleToggleHide(menuPage.id, e)}>
+            {menuPage.hidden ? "Show page" : "Hide page"}
+          </button>
+          {menuPageIdx > 0 && (
+            <button type="button" className="rpt-zoom-menu-item" onClick={(e) => handleMovePage(menuPageIdx, -1, e)}>
+              Move left
+            </button>
+          )}
+          {menuPageIdx < pages.length - 1 && (
+            <button type="button" className="rpt-zoom-menu-item" onClick={(e) => handleMovePage(menuPageIdx, 1, e)}>
+              Move right
+            </button>
+          )}
+          {pages.length > 1 && (
+            <button
+              type="button"
+              className="rpt-zoom-menu-item rpt-menu-danger"
+              onClick={(e) => handleDeletePage(menuPage.id, menuPage.name, e)}
+            >
+              Delete page
+            </button>
+          )}
+        </div>
       )}
 
-      {/* Zoom Controls */}
+      {/* Right: [-] [Slider 25..200 step 5] [+] [54% menu] [Fit-to-page] */}
       {zoom && (
-        <div className="rpt-zoom-bar">
+        <div className="rpt-zoom-bar" ref={zoomWrapRef}>
           <button
             type="button"
             className="rpt-zoom-btn"
             onClick={handleZoomOut}
-            title="Zoom Out (Ctrl + Scroll Down)"
+            title="Zoom Out"
+            aria-label="Zoom Out"
           >
-            －
+            −
+          </button>
+          <input
+            type="range"
+            className="rpt-zoom-slider"
+            min={25}
+            max={200}
+            step={5}
+            value={Math.min(200, Math.max(25, currentPct))}
+            onChange={(e) => setZoomMode(Number(e.target.value) / 100)}
+            aria-label="Zoom level"
+            title={`Zoom ${currentPct}%`}
+          />
+          <button
+            type="button"
+            className="rpt-zoom-btn"
+            onClick={handleZoomIn}
+            title="Zoom In"
+            aria-label="Zoom In"
+          >
+            +
           </button>
           <div style={{ position: "relative" }}>
             <button
               type="button"
               className="rpt-zoom-value"
               onClick={() => setShowZoomMenu(!showZoomMenu)}
-              title="Click to select zoom preset"
+              title="Zoom presets (Fit page / Fit width)"
             >
-              {Math.round((scale || 1) * 100)}%
+              {currentPct}%
             </button>
             {showZoomMenu && (
-              <div
-                className="rpt-zoom-menu"
-                style={{
-                  position: "absolute",
-                  bottom: 30,
-                  right: 0,
-                  backgroundColor: "#18181b",
-                  border: "1px solid #3f3f46",
-                  borderRadius: 6,
-                  boxShadow: "0 8px 24px rgba(0,0,0,0.6)",
-                  padding: "4px 0",
-                  zIndex: 100,
-                  minWidth: 90,
-                }}
-              >
+              <div className="rpt-zoom-menu">
+                <button
+                  type="button"
+                  className={`rpt-zoom-menu-item ${zoomMode === "fitPage" || zoomMode === "fit" ? "active" : ""}`}
+                  onClick={() => {
+                    setZoomMode("fitPage");
+                    setShowZoomMenu(false);
+                  }}
+                >
+                  Fit page
+                </button>
                 <button
                   type="button"
                   className={`rpt-zoom-menu-item ${zoomMode === "fitWidth" ? "active" : ""}`}
@@ -235,16 +325,6 @@ export function PageTabs() {
                   }}
                 >
                   Fit width
-                </button>
-                <button
-                  type="button"
-                  className={`rpt-zoom-menu-item ${zoomMode === "fitPage" ? "active" : ""}`}
-                  onClick={() => {
-                    setZoomMode("fitPage");
-                    setShowZoomMenu(false);
-                  }}
-                >
-                  Fit page
                 </button>
                 {ZOOM_PRESETS.map((p) => (
                   <button
@@ -264,19 +344,12 @@ export function PageTabs() {
           </div>
           <button
             type="button"
-            className="rpt-zoom-btn"
-            onClick={handleZoomIn}
-            title="Zoom In (Ctrl + Scroll Up)"
+            className={`rpt-zoom-btn rpt-fit-page-btn ${zoomMode === "fitPage" || zoomMode === "fit" ? "active" : ""}`}
+            onClick={() => setZoomMode("fitPage")}
+            title="Fit to page"
+            aria-label="Fit to page"
           >
-            ＋
-          </button>
-          <button
-            type="button"
-            className={`rpt-zoom-btn ${zoomMode === "fitWidth" || zoomMode === "fitPage" ? "active" : ""}`}
-            onClick={() => setZoomMode(zoomMode === "fitWidth" ? "fitPage" : "fitWidth")}
-            title="Toggle Fit Width / Fit Page"
-          >
-            {zoomMode === "fitPage" ? "Fit P" : "Fit W"}
+            ⊞
           </button>
         </div>
       )}

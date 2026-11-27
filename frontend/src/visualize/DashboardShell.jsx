@@ -420,11 +420,12 @@ export function DashboardShell({
             {toastMsg}
           </div>
         )}
-        {/* LEFT PANEL (240px) */}
+        {/* LEFT PANEL (240px or 32px collapsed rail) */}
         <LeftPanel
           columns={columns}
           isOpen={leftDrawerOpen}
           isCollapsed={!leftPanelVisible}
+          onToggleCollapse={toggleLeftPanel}
         />
 
         {/* CENTER WORKSPACE */}
@@ -488,11 +489,12 @@ export function DashboardShell({
           <PageTabs />
         </div>
 
-        {/* RIGHT PANEL (280px) */}
+        {/* RIGHT PANEL (280px or 32px collapsed rail) */}
         <RightPanel
           columns={columns}
           isOpen={rightDrawerOpen}
           isCollapsed={!rightPanelVisible}
+          onToggleCollapse={toggleRightPanel}
         />
       </div>
     </DashboardProvider>

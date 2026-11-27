@@ -45,13 +45,14 @@ export function Canvas({
     setTimeout(() => setToastMsg(""), 2500);
   }, []);
 
-  // Compute transform scale to fit container width & height maintaining ratio
+  // Compute transform scale to fit container width & height maintaining ratio (24px breathing margin each side in fitPage)
   const updateFitScale = useCallback(() => {
     if (!viewportRef.current || !setFitScale) return;
     const { clientWidth, clientHeight } = viewportRef.current;
     if (clientWidth <= 0 || clientHeight <= 0) return;
-    const fitW = (clientWidth - 16) / pageW;
-    const fitH = (clientHeight - 16) / pageH;
+    const pad = (zoomMode === "fitPage" || zoomMode === "fit") ? 36 : 24;
+    const fitW = Math.max(200, clientWidth - pad) / pageW;
+    const fitH = Math.max(150, clientHeight - pad) / pageH;
     const computedFit = (zoomMode === "fitPage" || zoomMode === "fit") ? Math.min(fitW, fitH) : fitW;
     const clampedFit = Math.min(2.0, Math.max(0.25, computedFit));
     setFitScale(clampedFit);

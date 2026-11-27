@@ -9,7 +9,7 @@ import { PALETTES } from "./constants";
 import { FilterTab } from "./FilterTab";
 import { classifyColumn } from "./utils";
 
-export function RightPanel({ columns = [], isOpen = false, isCollapsed = false }) {
+export function RightPanel({ columns = [], isOpen = false, isCollapsed = false, onToggleCollapse }) {
   const { state, dispatch } = useDashboard();
   const { present } = state;
   const { activePageId, pages, selectedTileIds, mode } = present;
@@ -67,8 +67,40 @@ export function RightPanel({ columns = [], isOpen = false, isCollapsed = false }
     return list.length > 0 ? list : colNames;
   }, [classifiedCols, colNames]);
 
+  if (isCollapsed) {
+    return (
+      <aside className={`rpt-right-panel collapsed ${isOpen ? "drawer-open" : ""}`} aria-label="Collapsed Properties Panel">
+        <button
+          type="button"
+          className="rpt-rail-expand-btn"
+          onClick={onToggleCollapse}
+          title="Expand Properties Panel"
+          aria-label="Expand Properties Panel"
+        >
+          «
+        </button>
+        <span className="rpt-rail-label" onClick={onToggleCollapse}>Data & Format</span>
+      </aside>
+    );
+  }
+
   return (
-    <aside className={`rpt-right-panel ${isOpen ? "drawer-open" : ""} ${isCollapsed ? "collapsed" : ""}`}>
+    <aside className={`rpt-right-panel ${isOpen ? "drawer-open" : ""}`}>
+      {/* Panel Header + Collapse Chevron */}
+      <div className="rpt-pane-top-bar">
+        <span className="rpt-pane-top-title">Format & Data</span>
+        {onToggleCollapse && (
+          <button
+            type="button"
+            className="rpt-pane-collapse-btn"
+            onClick={onToggleCollapse}
+            title="Collapse Properties Panel"
+            aria-label="Collapse Properties Panel"
+          >
+            »
+          </button>
+        )}
+      </div>
       {/* Tab Navigation */}
       <div className="rpt-right-panel-tabs">
         <button

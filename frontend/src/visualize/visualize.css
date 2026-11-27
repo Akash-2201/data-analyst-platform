@@ -85,8 +85,9 @@ body.rpt-active .viz-tab-container {
   --rpt-muted: #a1a1aa;
   --rpt-accent: #8b5cf6;
   --rpt-accent-2: #10b981;
-  --rpt-page-outer: #0c0c0e;
-  --rpt-page-bg: #18181b;
+  --rpt-page-outer: #202026;
+  --rpt-page-bg: #111114;
+  --rpt-page-border: #3f3f46;
   --rpt-tile-bg: #18181b;
   --rpt-chart-text: #a1a1aa;
   --rpt-chart-grid: #27272a;
@@ -94,8 +95,8 @@ body.rpt-active .viz-tab-container {
   --rpt-tooltip-text: #f4f4f5;
   --rpt-hover: #27272a;
   --rpt-tile-header: #151518;
-  --rpt-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
-  --rpt-grid-dot: #52525b;
+  --rpt-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+  --rpt-grid-dot: #3f3f46;
 }
 
 [data-theme="light"] {
@@ -110,6 +111,7 @@ body.rpt-active .viz-tab-container {
   --rpt-accent-2: #059669;
   --rpt-page-outer: #e4e4e7;
   --rpt-page-bg: #ffffff;
+  --rpt-page-border: #cbd5e1;
   --rpt-tile-bg: #ffffff;
   --rpt-chart-text: #27272a;
   --rpt-chart-grid: #e4e4e7;
@@ -117,8 +119,8 @@ body.rpt-active .viz-tab-container {
   --rpt-tooltip-text: #09090b;
   --rpt-hover: #e4e4e7;
   --rpt-tile-header: #fafafa;
-  --rpt-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-  --rpt-grid-dot: #a1a1aa;
+  --rpt-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
+  --rpt-grid-dot: #cbd5e1;
 }
 
 .rpt-dashboard-root {
@@ -159,7 +161,7 @@ body.rpt-active .viz-tab-container {
 }
 
 /* Form controls under dashboard */
-.rpt-dashboard-root input,
+.rpt-dashboard-root input:not([type="range"]):not([type="color"]):not([type="checkbox"]),
 .rpt-dashboard-root select,
 .rpt-dashboard-root textarea {
   background-color: var(--rpt-panel-2) !important;
@@ -199,7 +201,71 @@ body.rpt-active .viz-tab-container {
 }
 
 .rpt-left-panel.collapsed {
-  display: none !important;
+  width: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  align-items: center;
+  padding: 6px 0;
+  gap: 10px;
+}
+
+.rpt-pane-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  min-height: 32px;
+  border-bottom: 1px solid var(--rpt-border);
+  background-color: var(--rpt-panel);
+  flex-shrink: 0;
+}
+
+.rpt-pane-top-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--rpt-muted);
+}
+
+.rpt-pane-collapse-btn,
+.rpt-rail-expand-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--rpt-muted);
+  width: 24px;
+  height: 22px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.rpt-pane-collapse-btn:hover,
+.rpt-rail-expand-btn:hover {
+  background: var(--rpt-hover);
+  color: var(--rpt-text);
+  border-color: var(--rpt-border);
+}
+
+.rpt-rail-label {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rpt-muted);
+  cursor: pointer;
+  user-select: none;
+  padding: 4px 0;
+}
+
+.rpt-rail-label:hover {
+  color: var(--rpt-text);
 }
 
 .rpt-panel-header {
@@ -418,7 +484,7 @@ body.rpt-active .viz-tab-container {
   min-height: 0;
   overflow: auto;
   display: flex;
-  padding: 8px;
+  padding: 16px;
   background-color: var(--rpt-page-outer);
   position: relative;
 }
@@ -431,7 +497,7 @@ body.rpt-active .viz-tab-container {
 
 .rpt-canvas-wrapper {
   background-color: var(--rpt-page-bg);
-  border: 1px solid var(--rpt-border);
+  border: 1px solid var(--rpt-page-border, var(--rpt-border));
   border-radius: 4px;
   box-shadow: var(--rpt-shadow);
   position: relative;
@@ -440,36 +506,89 @@ body.rpt-active .viz-tab-container {
 }
 
 .rpt-canvas-wrapper.grid-dots {
-  background-image: radial-gradient(var(--rpt-grid-dot) 1.5px, transparent 1.5px);
+  background-image: radial-gradient(var(--rpt-grid-dot) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
-/* Page Tab Bar (Bottom) */
+/* Bottom Status Bar (32px, full width of center column) */
 .rpt-page-tabs {
-  height: 38px;
-  min-height: 38px;
+  height: 32px;
+  min-height: 32px;
   background-color: var(--rpt-panel);
   border-top: 1px solid var(--rpt-border);
   display: flex;
   align-items: center;
+  justify-content: space-between;
   padding: 0 8px;
+  gap: 8px;
+  position: relative;
+  overflow: visible;
+  z-index: 25;
+  flex: 0 0 auto;
+}
+
+.rpt-tabs-scroll {
+  display: flex;
+  align-items: center;
   gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  z-index: 15;
-  flex: 0 0 auto;
+  scrollbar-width: none;
+}
+
+.rpt-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.rpt-page-counter {
+  font-size: 11px;
+  color: var(--rpt-muted);
+  white-space: nowrap;
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--rpt-border);
+  flex-shrink: 0;
+}
+
+.rpt-page-popover,
+.rpt-zoom-menu {
+  position: absolute;
+  bottom: 34px;
+  background-color: var(--rpt-panel);
+  border: 1px solid var(--rpt-border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  padding: 4px 0;
+  z-index: 250;
+  min-width: 128px;
+}
+
+.rpt-zoom-menu {
+  right: 0;
+  min-width: 105px;
+}
+
+.rpt-menu-danger {
+  color: #ef4444 !important;
 }
 
 .rpt-zoom-bar {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 2px;
-  background-color: var(--rpt-panel-2);
-  border: 1px solid var(--rpt-border);
-  border-radius: 6px;
-  padding: 2px 4px;
+  gap: 4px;
+  padding: 0 2px;
   flex-shrink: 0;
+}
+
+.rpt-zoom-slider {
+  width: 78px;
+  height: 4px;
+  accent-color: var(--rpt-accent);
+  cursor: pointer;
+  margin: 0 2px;
 }
 
 .rpt-zoom-btn {
@@ -538,10 +657,11 @@ body.rpt-active .viz-tab-container {
 .rpt-page-tab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 4px;
+  height: 24px;
+  padding: 2px 8px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--rpt-muted);
   background-color: transparent;
   border: 1px solid transparent;
@@ -549,6 +669,7 @@ body.rpt-active .viz-tab-container {
   user-select: none;
   transition: all 0.12s;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .rpt-page-tab:hover {
@@ -559,8 +680,9 @@ body.rpt-active .viz-tab-container {
 .rpt-page-tab.active {
   background-color: var(--rpt-panel-2);
   border-color: var(--rpt-border);
+  border-bottom: 2px solid var(--rpt-accent);
   color: var(--rpt-text);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .rpt-page-tab.hidden-page {
@@ -588,14 +710,19 @@ body.rpt-active .viz-tab-container {
   background: transparent;
   border: 1px dashed var(--rpt-border);
   color: var(--rpt-muted);
-  padding: 4px 8px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-left: 4px;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 2px;
 }
 
 .rpt-add-tab-btn:hover {
@@ -623,7 +750,13 @@ body.rpt-active .viz-tab-container {
 }
 
 .rpt-right-panel.collapsed {
-  display: none !important;
+  width: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  align-items: center;
+  padding: 6px 0;
+  gap: 10px;
+  overflow: hidden;
 }
 
 .rpt-right-panel-tabs {
@@ -794,10 +927,15 @@ body.rpt-active .viz-tab-container {
    Export & Clean Capture Styles (Offscreen rendering)
    -------------------------------------------------------------------------- */
 .rpt-export-clean .react-resizable-handle,
+.rpt-export-clean .rpt-resize-handle,
 .rpt-export-clean .rpt-drag-overlay,
 .rpt-export-clean .rpt-tile-hover-bar,
 .rpt-export-clean .rpt-align-toolbar {
   display: none !important;
+}
+
+.rpt-export-clean.rpt-canvas-wrapper.grid-dots {
+  background-image: none !important;
 }
 
 .rpt-export-clean .rpt-tile.selected {
@@ -812,8 +950,8 @@ body.rpt-active .viz-tab-container {
   .rpt-left-panel {
     position: absolute;
     left: 0;
-    top: 48px;
-    bottom: 38px;
+    top: 44px;
+    bottom: 32px;
     transform: translateX(-100%);
     box-shadow: 4px 0 16px rgba(0, 0, 0, 0.6);
   }
@@ -825,8 +963,8 @@ body.rpt-active .viz-tab-container {
   .rpt-right-panel {
     position: absolute;
     right: 0;
-    top: 48px;
-    bottom: 38px;
+    top: 44px;
+    bottom: 32px;
     transform: translateX(100%);
     box-shadow: -4px 0 16px rgba(0, 0, 0, 0.6);
   }

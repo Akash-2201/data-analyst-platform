@@ -12,7 +12,7 @@ import {
 import { createDefaultTile, findFirstFreeSpot, classifyColumn } from "./utils";
 import { getSmartRecommendations } from "./autoDashboard";
 
-export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false }) {
+export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, onToggleCollapse }) {
   const { state, dispatch } = useDashboard();
   const { present } = state;
   const { activePageId, pages, mode, selectedTileIds } = present;
@@ -165,10 +165,42 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false })
     });
   };
 
+  if (isCollapsed) {
+    return (
+      <aside className={`rpt-left-panel collapsed ${isOpen ? "drawer-open" : ""}`} aria-label="Collapsed Build Panel">
+        <button
+          type="button"
+          className="rpt-rail-expand-btn"
+          onClick={onToggleCollapse}
+          title="Expand Build Panel"
+          aria-label="Expand Build Panel"
+        >
+          »
+        </button>
+        <span className="rpt-rail-label" onClick={onToggleCollapse}>Build</span>
+      </aside>
+    );
+  }
+
   return (
-    <aside className={`rpt-left-panel ${isOpen ? "drawer-open" : ""} ${isCollapsed ? "collapsed" : ""}`}>
+    <aside className={`rpt-left-panel ${isOpen ? "drawer-open" : ""}`}>
+      {/* Panel Top Title + Collapse Chevron */}
+      <div className="rpt-pane-top-bar">
+        <span className="rpt-pane-top-title">Build</span>
+        {onToggleCollapse && (
+          <button
+            type="button"
+            className="rpt-pane-collapse-btn"
+            onClick={onToggleCollapse}
+            title="Collapse Build Panel"
+            aria-label="Collapse Build Panel"
+          >
+            «
+          </button>
+        )}
+      </div>
       {/* =========================================================================
-          SECTION 1: VISUALIZATIONS (Compact 4-column grid, Collapsible, default expanded)
+          SECTION 1: VISUALIZATIONS (Compact grid, Collapsible, default expanded)
           ========================================================================= */}
       <div
         className="rpt-panel-header"
