@@ -151,13 +151,13 @@ export function generateAutoDashboardPage(columns = [], existingPages = []) {
   const secondaryMeasure = measures[1]?.name || null;
   const numAttr = numericAttributes[0]?.name || null;
 
-  // 1. Top Row: 3 KPI Cards (y: 10, h: 120)
+  // 1. Top Row: 3 KPI Cards filling 1920px canvas width cleanly (y: 20, h: 160)
   // KPI 1: Total Records
   tiles.push(
     createDefaultTile("chart", {
-      spot: { x: 10, y: 10 },
-      w: 400,
-      h: 120,
+      spot: { x: 20, y: 20 },
+      w: 610,
+      h: 160,
       z: zIndex++,
       title: "Total Records",
       chartConfig: { chartType: "kpi", xCol: primaryMeasure, yCol: primaryMeasure, agg: "count" },
@@ -168,9 +168,9 @@ export function generateAutoDashboardPage(columns = [], existingPages = []) {
   if (primaryMeasure) {
     tiles.push(
       createDefaultTile("chart", {
-        spot: { x: 430, y: 10 },
-        w: 410,
-        h: 120,
+        spot: { x: 650, y: 20 },
+        w: 620,
+        h: 160,
         z: zIndex++,
         title: `Total ${primaryMeasure}`,
         chartConfig: { chartType: "kpi", xCol: primaryMeasure, yCol: primaryMeasure, agg: "sum" },
@@ -182,9 +182,9 @@ export function generateAutoDashboardPage(columns = [], existingPages = []) {
   if (secondaryMeasure) {
     tiles.push(
       createDefaultTile("chart", {
-        spot: { x: 860, y: 10 },
-        w: 410,
-        h: 120,
+        spot: { x: 1290, y: 20 },
+        w: 610,
+        h: 160,
         z: zIndex++,
         title: `Total ${secondaryMeasure}`,
         chartConfig: { chartType: "kpi", xCol: secondaryMeasure, yCol: secondaryMeasure, agg: "sum" },
@@ -193,9 +193,9 @@ export function generateAutoDashboardPage(columns = [], existingPages = []) {
   } else if (numAttr) {
     tiles.push(
       createDefaultTile("chart", {
-        spot: { x: 860, y: 10 },
-        w: 410,
-        h: 120,
+        spot: { x: 1290, y: 20 },
+        w: 610,
+        h: 160,
         z: zIndex++,
         title: `Average ${numAttr}`,
         chartConfig: { chartType: "kpi", xCol: numAttr, yCol: numAttr, agg: "avg" },
@@ -203,13 +203,13 @@ export function generateAutoDashboardPage(columns = [], existingPages = []) {
     );
   }
 
-  // 2. Middle Row: Trend Line + Category Bar (y: 140, h: 270)
+  // 2. Middle Row: Trend Line + Category Bar (y: 200, h: 410)
   if (dates.length > 0 && primaryMeasure) {
     tiles.push(
       createDefaultTile("chart", {
-        spot: { x: 10, y: 140 },
-        w: 630,
-        h: 270,
+        spot: { x: 20, y: 200 },
+        w: 930,
+        h: 410,
         z: zIndex++,
         title: `${primaryMeasure} by ${dates[0].name} (month)`,
         chartConfig: { chartType: "line", xCol: dates[0].name, yCol: primaryMeasure, agg: "sum", dateGrain: "month" },
@@ -221,13 +221,13 @@ export function generateAutoDashboardPage(columns = [], existingPages = []) {
     categoricals.find((c) => c.distinctCount <= 12 && c.name.toLowerCase() !== "city") ||
     categoricals.find((c) => c.distinctCount <= 12);
   if (barCat && primaryMeasure) {
-    const barX = dates.length > 0 ? 660 : 10;
-    const barW = dates.length > 0 ? 610 : 1260;
+    const barX = dates.length > 0 ? 970 : 20;
+    const barW = dates.length > 0 ? 930 : 1880;
     tiles.push(
       createDefaultTile("chart", {
-        spot: { x: barX, y: 140 },
+        spot: { x: barX, y: 200 },
         w: barW,
-        h: 270,
+        h: 410,
         z: zIndex++,
         title: `${primaryMeasure} by ${barCat.name}`,
         chartConfig: { chartType: "bar", xCol: barCat.name, yCol: primaryMeasure, agg: "sum", sort: "desc" },
@@ -235,16 +235,16 @@ export function generateAutoDashboardPage(columns = [], existingPages = []) {
     );
   }
 
-  // 3. Bottom Row: Donut Chart + Histogram or Map (y: 420, h: 290)
+  // 3. Bottom Row: Donut Chart + Histogram or Map (y: 630, h: 430)
   const donutCat =
     categoricals.find((c) => c.distinctCount <= 8 && c.name !== barCat?.name) ||
     categoricals.find((c) => c.distinctCount <= 8);
   if (donutCat && primaryMeasure) {
     tiles.push(
       createDefaultTile("chart", {
-        spot: { x: 10, y: 420 },
-        w: 440,
-        h: 290,
+        spot: { x: 20, y: 630 },
+        w: 620,
+        h: 430,
         z: zIndex++,
         title: `${primaryMeasure} by ${donutCat.name}`,
         chartConfig: { chartType: "donut", xCol: donutCat.name, yCol: primaryMeasure, agg: "sum" },
@@ -252,15 +252,15 @@ export function generateAutoDashboardPage(columns = [], existingPages = []) {
     );
   }
 
-  const rightVisualX = donutCat ? 470 : 10;
-  const rightVisualW = donutCat ? 800 : 1260;
+  const rightVisualX = donutCat ? 660 : 20;
+  const rightVisualW = donutCat ? 1240 : 1880;
 
   if (numAttr) {
     tiles.push(
       createDefaultTile("chart", {
-        spot: { x: rightVisualX, y: 420 },
+        spot: { x: rightVisualX, y: 630 },
         w: rightVisualW,
-        h: 290,
+        h: 430,
         z: zIndex++,
         title: `Histogram of ${numAttr}`,
         chartConfig: { chartType: "histogram", xCol: numAttr, yCol: "", agg: "count" },
@@ -269,9 +269,9 @@ export function generateAutoDashboardPage(columns = [], existingPages = []) {
   } else if (latCol && lonCol) {
     tiles.push(
       createDefaultTile("chart", {
-        spot: { x: rightVisualX, y: 420 },
+        spot: { x: rightVisualX, y: 630 },
         w: rightVisualW,
-        h: 290,
+        h: 430,
         z: zIndex++,
         title: "Geographic Distribution",
         chartConfig: { chartType: "map", xCol: lonCol.name, yCol: latCol.name, agg: "count" },

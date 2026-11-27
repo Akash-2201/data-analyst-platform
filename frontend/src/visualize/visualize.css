@@ -129,7 +129,7 @@ body.rpt-active .viz-tab-container {
   position: relative;
   width: 100%;
   height: calc(100dvh - var(--rpt-top, 110px) - 8px);
-  min-height: 520px;
+  min-height: 360px;
   background-color: var(--rpt-bg);
   color: var(--rpt-text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
