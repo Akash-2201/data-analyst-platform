@@ -45,12 +45,14 @@ export function HistogramChartRenderer({
 
   const paletteColors = PALETTES[format.palette] || PALETTES.violet;
   const primaryColor = format.color || paletteColors[0];
+  const xAxisTitle = format.showXTitle !== false ? (format.xTitle || data.x_label || chartConfig.xCol || "") : "";
+  const yAxisTitle = format.showYTitle !== false ? (format.yTitle || data.y_label || "Count") : "";
 
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
         data={chartData}
-        margin={{ top: 12, right: 16, bottom: 24, left: 0 }}
+        margin={{ top: 12, right: 16, bottom: xAxisTitle ? 32 : 24, left: yAxisTitle ? 14 : 0 }}
         barCategoryGap={1}
       >
         <CartesianGrid strokeDasharray="3 3" stroke="var(--rpt-chart-grid, #27272a)" vertical={false} />
@@ -59,6 +61,7 @@ export function HistogramChartRenderer({
           stroke="var(--rpt-muted, #71717a)"
           fontSize={10}
           tickLine={false}
+          label={xAxisTitle ? { value: xAxisTitle, position: "insideBottom", offset: -16, fontSize: 10, fill: "var(--rpt-chart-text, #a1a1aa)" } : undefined}
           tick={{ fill: "var(--rpt-chart-text, #a1a1aa)", fontSize: 9 }}
         />
         <YAxis
@@ -66,6 +69,7 @@ export function HistogramChartRenderer({
           fontSize={11}
           tickLine={false}
           axisLine={false}
+          label={yAxisTitle ? { value: yAxisTitle, angle: -90, position: "insideLeft", fontSize: 10, fill: "var(--rpt-chart-text, #a1a1aa)" } : undefined}
         />
         <Tooltip
           contentStyle={{
@@ -80,10 +84,12 @@ export function HistogramChartRenderer({
           dataKey="count"
           fill={primaryColor}
           radius={[2, 2, 0, 0]}
+          isAnimationActive={false}
           cursor={isInteractive ? "pointer" : "default"}
           onClick={(entry) => {
             if (isInteractive && onPointClick && entry) {
-              onPointClick({ label: entry.bin, value: entry.count });
+              const p = entry.payload || entry;
+              onPointClick({ label: p.bin, value: p.count });
             }
           }}
         >

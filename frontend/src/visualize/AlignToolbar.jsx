@@ -33,17 +33,17 @@ export function AlignToolbar() {
         left: "50%",
         transform: "translateX(-50%)",
         zIndex: 100,
-        backgroundColor: "#18181b",
-        border: "1px solid #3f3f46",
+        backgroundColor: "var(--rpt-panel, #18181b)",
+        border: "1px solid var(--rpt-border, #3f3f46)",
         borderRadius: 8,
         padding: "4px 8px",
         display: "flex",
         alignItems: "center",
         gap: 6,
-        boxShadow: "0 8px 24px rgba(0, 0, 0, 0.5)",
+        boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
       }}
     >
-      <span style={{ fontSize: 11, fontWeight: 600, color: "#a1a1aa", marginRight: 4 }}>
+      <span style={{ fontSize: 11, fontWeight: 600, color: "var(--rpt-muted, #a1a1aa)", marginRight: 4 }}>
         {selectedTileIds.length} Selected
       </span>
 

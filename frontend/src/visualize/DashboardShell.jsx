@@ -222,6 +222,7 @@ export function DashboardShell({
         exportTheme,
         currentTheme: theme,
         onProgress: (msg) => setExportProgress(msg),
+        onSwitchPage: (pageId) => dispatch({ type: "SET_ACTIVE_PAGE", payload: pageId }),
       });
     } catch (err) {
       console.error("PDF export failed", err);
@@ -492,6 +493,7 @@ export function DashboardShell({
         {/* RIGHT PANEL (280px or 32px collapsed rail) */}
         <RightPanel
           columns={columns}
+          datasetId={datasetId}
           isOpen={rightDrawerOpen}
           isCollapsed={!rightPanelVisible}
           onToggleCollapse={toggleRightPanel}

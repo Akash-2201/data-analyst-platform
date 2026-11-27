@@ -9,6 +9,7 @@ import { useDashboard } from "./dashboardContext";
 import { AlignToolbar } from "./AlignToolbar";
 import { exportElementAsPng, exportDataAsCsv } from "./exportService";
 import { clamp } from "./utils";
+import { fetchTileChartData } from "./ChartTileContent";
 
 const RESIZE_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
@@ -101,7 +102,8 @@ export function Canvas({
     return () => el.removeEventListener("wheel", handleWheel);
   }, [setZoomMode]);
 
-  // Gesture tracking ref
+  // Gesture tracking ref & post-gesture click suppression
+  const suppressNextClickRef = useRef(false);
   const gestureRef = useRef({
     active: false,
     type: null, // "drag" | "resize"
@@ -120,7 +122,9 @@ export function Canvas({
     if (e.button !== 0) return; // left click only
 
     if (mode === "view") {
-      showToast("Switch to Edit mode to move charts");
+      if (e.target.closest?.(".rpt-tile-header")) {
+        showToast("Switch to Edit mode to move charts");
+      }
       return;
     }
 
@@ -270,6 +274,13 @@ export function Canvas({
       }
     }
 
+    if (g.hasMoved) {
+      suppressNextClickRef.current = true;
+      setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 0);
+    }
+
     if (g.rafId) cancelAnimationFrame(g.rafId);
     gestureRef.current.active = false;
     gestureRef.current.latestDraft = null;
@@ -410,6 +421,13 @@ export function Canvas({
       }
     }
 
+    if (g.hasMoved) {
+      suppressNextClickRef.current = true;
+      setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 0);
+    }
+
     if (g.rafId) cancelAnimationFrame(g.rafId);
     gestureRef.current.active = false;
     gestureRef.current.latestDraft = null;
@@ -426,6 +444,10 @@ export function Canvas({
   }, []);
 
   const handleCanvasClick = (e) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     if (mode !== "edit") return;
     const target = e.target;
     if (
@@ -560,19 +582,17 @@ export function Canvas({
                   top: posY,
                   width: posW,
                   height: posH,
-                  backgroundColor: tile.format?.bg || "var(--rpt-tile-bg, #18181b)",
+                  backgroundColor: tile.format?.bg || "var(--rpt-tile-bg)",
                   border: isSelected
                     ? "2px solid var(--rpt-accent, #8b5cf6)"
-                    : tile.format?.border
-                    ? `1px solid ${tile.format.borderColor || "var(--rpt-border, #27272a)"}`
+                    : tile.format?.border !== false
+                    ? `1px solid ${tile.format?.borderColor || "var(--rpt-border)"}`
                     : "1px solid transparent",
                   borderRadius: tile.format?.radius ?? 8,
                   zIndex: tile.z || 1,
                   boxSizing: "border-box",
                 }}
                 onPointerDown={(e) => handleTilePointerDown(e, tile)}
-                onPointerMove={handleTilePointerMove}
-                onPointerUp={handleTilePointerUp}
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Tile Header */}
@@ -637,12 +657,36 @@ export function Canvas({
                       type="button"
                       className="rpt-hover-icon-btn"
                       title="Export Visual Data as CSV"
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation();
-                        exportDataAsCsv(`${tile.title || "visual"}_data.csv`, [
-                          { [tile.chartConfig?.xCol || "Category"]: "Sample A", [tile.chartConfig?.yCol || "Value"]: 100 },
-                          { [tile.chartConfig?.xCol || "Category"]: "Sample B", [tile.chartConfig?.yCol || "Value"]: 250 },
-                        ]);
+                        try {
+                          const res = tile.kind === "chart"
+                            ? await fetchTileChartData(datasetId, tile.chartConfig || {})
+                            : null;
+                          if (res && Array.isArray(res.labels) && Array.isArray(res.values)) {
+                            const xKey = res.x_label || tile.chartConfig?.xCol || "Category";
+                            const yKey = res.y_label || tile.chartConfig?.yCol || "Value";
+                            const rows = res.labels.map((lbl, idx) => ({
+                              [xKey]: lbl,
+                              [yKey]: res.values[idx] ?? 0,
+                            }));
+                            exportDataAsCsv(`${tile.title || "visual"}_data.csv`, rows, [xKey, yKey]);
+                            return;
+                          }
+                        } catch (err) {
+                          console.warn("Visual CSV fetch fallback:", err);
+                        }
+                        const colNames = (columns || []).slice(0, 6).map((c) => (typeof c === "string" ? c : c.name));
+                        const fallbackRows = [];
+                        for (let i = 0; i < 5; i++) {
+                          const row = {};
+                          (columns || []).slice(0, 6).forEach((c) => {
+                            const n = typeof c === "string" ? c : c.name;
+                            row[n] = c?.sample_values?.[i] ?? "";
+                          });
+                          if (Object.values(row).some((v) => v !== "")) fallbackRows.push(row);
+                        }
+                        exportDataAsCsv(`${tile.title || "visual"}_data.csv`, fallbackRows, colNames);
                       }}
                     >
                       📊
@@ -695,6 +739,7 @@ export function Canvas({
                 >
                   {renderTileContent ? (
                     renderTileContent(tile, {
+                      pageFilters: activePage?.filters,
                       crossFilter: activePage?.crossFilter,
                       isInteractive: mode === "view",
                       onPointClick: (pt) => {
@@ -714,7 +759,7 @@ export function Canvas({
                       },
                     })
                   ) : (
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: "#71717a", fontSize: 12 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: "var(--rpt-muted)", fontSize: 12 }}>
                       {tile.kind} tile ({tile.w}x{tile.h})
                     </div>
                   )}
@@ -728,8 +773,7 @@ export function Canvas({
                         key={handle}
                         className={`rpt-resize-handle handle-${handle}`}
                         onPointerDown={(e) => handleResizePointerDown(e, tile, handle)}
-                        onPointerMove={handleResizePointerMove}
-                        onPointerUp={handleResizePointerUp}
+                        onClick={(e) => e.stopPropagation()}
                       />
                     ))}
                   </>

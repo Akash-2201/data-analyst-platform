@@ -148,7 +148,13 @@ export function dashboardReducer(state, action) {
     }
 
     case "ADD_PAGE": {
-      const newPage = makeEmptyPage(action.payload?.name || `Page ${present.pages.length + 1}`);
+      let idx = present.pages.length + 1;
+      let candidate = action.payload?.name || `Page ${idx}`;
+      while (!action.payload?.name && present.pages.some((p) => p.name === candidate)) {
+        idx += 1;
+        candidate = `Page ${idx}`;
+      }
+      const newPage = makeEmptyPage(candidate);
       const newPresent = {
         ...present,
         pages: [...present.pages, newPage],
@@ -322,9 +328,29 @@ export function dashboardReducer(state, action) {
 
     case "UPDATE_TILE": {
       const { tileId, updates } = action.payload;
+      const pageW = activePage.size?.w || 1920;
+      const pageH = activePage.size?.h || 1080;
       const newPresent = updateActivePage((page) => ({
         ...page,
-        tiles: page.tiles.map((t) => (t.id === tileId ? { ...t, ...updates } : t)),
+        tiles: page.tiles.map((t) => {
+          if (t.id !== tileId) return t;
+          const merged = { ...t, ...updates };
+          if (updates.format && t.format) merged.format = { ...t.format, ...updates.format };
+          if (updates.chartConfig && t.chartConfig) merged.chartConfig = { ...t.chartConfig, ...updates.chartConfig };
+          if (updates.kpi && t.kpi) merged.kpi = { ...t.kpi, ...updates.kpi };
+          if (updates.slicer && t.slicer) merged.slicer = { ...t.slicer, ...updates.slicer };
+          if (updates.text && t.text) merged.text = { ...t.text, ...updates.text };
+          if (
+            updates.x !== undefined ||
+            updates.y !== undefined ||
+            updates.w !== undefined ||
+            updates.h !== undefined
+          ) {
+            const clamped = clampTilePx(merged.x, merged.y, merged.w, merged.h, pageW, pageH);
+            return { ...merged, ...clamped };
+          }
+          return merged;
+        }),
       }));
       return pushHistory(state, newPresent);
     }
@@ -333,9 +359,11 @@ export function dashboardReducer(state, action) {
       const { tileId, x, y, w, h } = action.payload;
       const target = activePage.tiles.find((t) => t.id === tileId);
       if (!target) return state;
+      const pageW = activePage.size?.w || 1920;
+      const pageH = activePage.size?.h || 1080;
       const dx = x - target.x;
       const dy = y - target.y;
-      const clamped = clampTilePx(x, y, w, h);
+      const clamped = clampTilePx(x, y, w, h, pageW, pageH);
 
       const newPresent = updateActivePage((page) => ({
         ...page,
@@ -344,7 +372,7 @@ export function dashboardReducer(state, action) {
             return { ...t, ...clamped };
           }
           if (target.groupId && t.groupId === target.groupId && w === target.w && h === target.h) {
-            const shifted = clampTilePx(t.x + dx, t.y + dy, t.w, t.h);
+            const shifted = clampTilePx(t.x + dx, t.y + dy, t.w, t.h, pageW, pageH);
             return { ...t, ...shifted };
           }
           return t;
@@ -406,12 +434,14 @@ export function dashboardReducer(state, action) {
 
     case "PASTE_TILES": {
       if (!present.clipboard || present.clipboard.length === 0) return state;
+      const pageW = activePage.size?.w || 1920;
+      const pageH = activePage.size?.h || 1080;
       const offset = 20;
       const idMap = new Map();
       const newTiles = present.clipboard.map((t) => {
         const newId = makeTileId(t.kind);
         idMap.set(t.id, newId);
-        const clamped = clampTilePx(t.x + offset, t.y + offset, t.w, t.h);
+        const clamped = clampTilePx(t.x + offset, t.y + offset, t.w, t.h, pageW, pageH);
         return {
           ...JSON.parse(JSON.stringify(t)),
           id: newId,
@@ -421,6 +451,8 @@ export function dashboardReducer(state, action) {
       newTiles.forEach((t) => {
         if (t.groupId && idMap.has(t.groupId)) {
           t.groupId = idMap.get(t.groupId);
+        } else {
+          t.groupId = null;
         }
       });
       const newPresent = updateActivePage((page) => ({
@@ -437,9 +469,11 @@ export function dashboardReducer(state, action) {
       const targetIds = action.payload?.tileIds || present.selectedTileIds;
       const tilesToDup = activePage.tiles.filter((t) => targetIds.includes(t.id));
       if (tilesToDup.length === 0) return state;
+      const pageW = activePage.size?.w || 1920;
+      const pageH = activePage.size?.h || 1080;
       const offset = 20;
       const newTiles = tilesToDup.map((t) => {
-        const clamped = clampTilePx(t.x + offset, t.y + offset, t.w, t.h);
+        const clamped = clampTilePx(t.x + offset, t.y + offset, t.w, t.h, pageW, pageH);
         return {
           ...JSON.parse(JSON.stringify(t)),
           id: makeTileId(t.kind),
@@ -565,10 +599,14 @@ export function dashboardReducer(state, action) {
     }
 
     case "SET_PAGE_FILTER": {
-      const { col, values } = action.payload;
+      const { col, values, dateRange } = action.payload;
       const newPresent = updateActivePage((page) => {
         const existing = (page.filters || []).filter((f) => f.col !== col);
-        const filters = values && values.length > 0 ? [...existing, { col, values }] : existing;
+        const hasValues = Array.isArray(values) && values.length > 0;
+        const hasRange = dateRange && (dateRange.from || dateRange.to);
+        const filters = (hasValues || hasRange)
+          ? [...existing, { col, values: values || [], dateRange: dateRange || null }]
+          : existing;
         return { ...page, filters };
       });
       return pushHistory(state, newPresent);

@@ -71,7 +71,9 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
 
   const handleAddRecommendation = (rec) => {
     if (mode === "view") return;
-    const freeSpot = findFirstFreeSpot(activePage?.tiles || []);
+    const pw = activePage?.size?.w || 1920;
+    const ph = activePage?.size?.h || 1080;
+    const freeSpot = findFirstFreeSpot(activePage?.tiles || [], 640, 360, pw, ph);
     const newTile = createDefaultTile("chart", {
       spot: freeSpot,
       title: rec.label,
@@ -80,20 +82,37 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
         xCol: rec.xCol,
         yCol: rec.yCol,
         agg: rec.agg || "sum",
+        dateGrain: rec.dateGrain || "month",
+        sort: rec.sort || "none",
       },
-    });
+    }, pw, ph);
     dispatch({ type: "ADD_TILE", payload: newTile });
   };
 
   const handleAddTile = (typeId) => {
     if (mode === "view") return;
+    const pw = activePage?.size?.w || 1920;
+    const ph = activePage?.size?.h || 1080;
     const kind = typeId === "text" ? "text" : typeId === "slicer" ? "slicer" : "chart";
-    const freeSpot = findFirstFreeSpot(activePage?.tiles || []);
+    const defW = kind === "slicer" ? 280 : kind === "text" ? 440 : Math.round((pw / 3) / 20) * 20;
+    const defH = kind === "slicer" ? 180 : kind === "text" ? 100 : Math.round((ph / 3) / 20) * 20;
+    const freeSpot = findFirstFreeSpot(activePage?.tiles || [], defW, defH, pw, ph);
+
+    let initialCfg = { chartType: typeId };
+    if (typeId === "map") {
+      const latCol = (columns || []).find((c) => /^lat(itude)?$/i.test(typeof c === "string" ? c : c.name));
+      const lonCol = (columns || []).find((c) => /^(lon|lng|longitude)$/i.test(typeof c === "string" ? c : c.name));
+      if (latCol && lonCol) {
+        initialCfg.xCol = typeof lonCol === "string" ? lonCol : lonCol.name;
+        initialCfg.yCol = typeof latCol === "string" ? latCol : latCol.name;
+      }
+    }
+
     const newTile = createDefaultTile(kind, {
       spot: freeSpot,
-      title: typeId === "text" ? "Dashboard Title" : typeId === "slicer" ? "Slicer Filter" : `${typeId.replace("_", " ").toUpperCase()} Chart`,
-      chartConfig: { chartType: typeId },
-    });
+      title: typeId === "text" ? "Dashboard Title" : typeId === "slicer" ? "Slicer Filter" : `${typeId.replace(/_/g, " ").toUpperCase()}`,
+      chartConfig: initialCfg,
+    }, pw, ph);
     dispatch({ type: "ADD_TILE", payload: newTile });
   };
 
@@ -167,17 +186,52 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
     if (selectedTile.kind !== "chart") return;
 
     const cfg = selectedTile.chartConfig || {};
+    const cType = cfg.chartType || "bar";
     let updates = {};
 
-    // Logical open slot assignment
-    if (!cfg.xCol) {
-      updates = { xCol: colName };
-    } else if (!cfg.yCol) {
-      updates = { yCol: colName, agg: colInfo.defaultAgg || (isNum ? "sum" : "count") };
-    } else if (isNum) {
-      updates = { yCol: colName, agg: colInfo.defaultAgg || "sum" };
+    if (cType === "map") {
+      if (/^lat/i.test(colName)) {
+        updates = { yCol: colName };
+      } else if (/^(lon|lng)/i.test(colName)) {
+        updates = { xCol: colName };
+      } else if (!cfg.xCol) {
+        updates = { xCol: colName };
+      } else {
+        updates = { yCol: colName };
+      }
+    } else if (cType === "histogram" || cType === "box_plot") {
+      if (cType === "box_plot" && !isNum && cfg.xCol) {
+        updates = { yCol: colName };
+      } else {
+        updates = { xCol: colName };
+      }
+    } else if (cType === "kpi") {
+      updates = { yCol: colName, xCol: cfg.xCol || colName, agg: isNum ? (colInfo.defaultAgg || "sum") : "count" };
+    } else if (cType === "scatter") {
+      if (!cfg.xCol) {
+        updates = { xCol: colName };
+      } else {
+        updates = { yCol: colName, agg: "avg" };
+      }
+    } else if (cType === "stacked_bar" || cType === "stacked_bar_100") {
+      if (!cfg.xCol) {
+        updates = { xCol: colName };
+      } else {
+        updates = { stackCol: colName };
+      }
     } else {
-      updates = { xCol: colName };
+      // Standard category (X) + measure (Y) assignment
+      if (isNum) {
+        if (!cfg.yCol) {
+          updates = { yCol: colName, agg: colInfo.defaultAgg || "sum" };
+        } else if (!cfg.xCol) {
+          updates = { xCol: colName };
+        } else {
+          updates = { yCol: colName, agg: colInfo.defaultAgg || "sum" };
+        }
+      } else {
+        updates = { xCol: colName };
+      }
     }
 
     dispatch({

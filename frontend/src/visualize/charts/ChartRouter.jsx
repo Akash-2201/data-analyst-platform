@@ -136,6 +136,7 @@ export function ChartRouter({
         <TableRenderer
           data={data}
           columns={columns}
+          chartConfig={chartConfig}
           crossFilter={crossFilter}
           onPointClick={onPointClick}
           isInteractive={isInteractive}

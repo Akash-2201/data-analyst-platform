@@ -4,10 +4,11 @@
  * Select All / Clear, and active filter badge.
  */
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useDashboard } from "./dashboardContext";
+import { fetchColumnDistinctValues } from "./ChartTileContent";
 
-export function FilterTab({ columns = [] }) {
+export function FilterTab({ columns = [], datasetId }) {
   const { state, dispatch } = useDashboard();
   const { present } = state;
   const { activePageId, pages } = present;
@@ -15,16 +16,39 @@ export function FilterTab({ columns = [] }) {
   const pageFilters = activePage?.filters || [];
 
   const [selectedColToAdd, setSelectedColToAdd] = useState("");
+  const [colValuesMap, setColValuesMap] = useState({});
 
   const colNames = (columns || []).map((c) => (typeof c === "string" ? c : c.name));
 
-  const handleAddFilter = (colName) => {
-    if (!colName) return;
+  useEffect(() => {
+    let alive = true;
+    pageFilters.forEach((f) => {
+      if (!f.col || colValuesMap[f.col]) return;
+      fetchColumnDistinctValues(datasetId, f.col, columns).then((vals) => {
+        if (alive && vals.length > 0) {
+          setColValuesMap((prev) => ({ ...prev, [f.col]: vals }));
+        }
+      });
+    });
+    return () => { alive = false; };
+  }, [pageFilters, datasetId, columns, colValuesMap]);
+
+  const getAvailableValues = (colName) => {
+    if (colValuesMap[colName]?.length > 0) return colValuesMap[colName];
     const colObj = columns.find((c) => (typeof c === "string" ? c === colName : c.name === colName));
-    const sampleVals = colObj && colObj.sample_values ? colObj.sample_values : ["Value 1", "Value 2"];
+    return (colObj?.sample_values || []).map(String);
+  };
+
+  const handleAddFilter = async (colName) => {
+    if (!colName) return;
+    const vals = await fetchColumnDistinctValues(datasetId, colName, columns);
+    const list = vals.length > 0 ? vals : getAvailableValues(colName);
+    if (list.length > 0) {
+      setColValuesMap((prev) => ({ ...prev, [colName]: list }));
+    }
     dispatch({
       type: "SET_PAGE_FILTER",
-      payload: { col: colName, values: sampleVals },
+      payload: { col: colName, values: list.length > 0 ? list : ["Value 1", "Value 2"] },
     });
     setSelectedColToAdd("");
   };
@@ -39,10 +63,11 @@ export function FilterTab({ columns = [] }) {
   const handleToggleValue = (colName, val) => {
     const existing = pageFilters.find((f) => f.col === colName);
     if (!existing) return;
-    const currentVals = existing.values || [];
-    const newVals = currentVals.includes(val)
-      ? currentVals.filter((v) => v !== val)
-      : [...currentVals, val];
+    const currentVals = (existing.values || []).map(String);
+    const sVal = String(val);
+    const newVals = currentVals.includes(sVal)
+      ? currentVals.filter((v) => v !== sVal)
+      : [...currentVals, sVal];
     dispatch({
       type: "SET_PAGE_FILTER",
       payload: { col: colName, values: newVals },
@@ -50,11 +75,10 @@ export function FilterTab({ columns = [] }) {
   };
 
   const handleSelectAll = (colName) => {
-    const colObj = columns.find((c) => (typeof c === "string" ? c === colName : c.name === colName));
-    const allVals = colObj?.sample_values || ["Value 1", "Value 2"];
+    const allVals = getAvailableValues(colName);
     dispatch({
       type: "SET_PAGE_FILTER",
-      payload: { col: colName, values: allVals },
+      payload: { col: colName, values: allVals.length > 0 ? allVals : ["Value 1", "Value 2"] },
     });
   };
 
@@ -68,10 +92,10 @@ export function FilterTab({ columns = [] }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div>
-        <div style={{ fontSize: 11, fontWeight: 600, color: "#a1a1aa", textTransform: "uppercase", marginBottom: 6 }}>
+        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--rpt-muted)", textTransform: "uppercase", marginBottom: 6 }}>
           Filters on {activePage?.name || "Page"}
         </div>
-        <div style={{ fontSize: 11, color: "#71717a", marginBottom: 8 }}>
+        <div style={{ fontSize: 11, color: "var(--rpt-muted)", marginBottom: 8 }}>
           Filters configured here apply across all visuals on this page.
         </div>
 
@@ -82,9 +106,7 @@ export function FilterTab({ columns = [] }) {
             onChange={(e) => setSelectedColToAdd(e.target.value)}
             style={{
               flex: 1,
-              background: "#18181b",
-              border: "1px solid #27272a",
-              color: "#f4f4f5",
+              border: "1px solid var(--rpt-border)",
               padding: "5px 8px",
               borderRadius: 6,
               fontSize: 11,
@@ -118,15 +140,15 @@ export function FilterTab({ columns = [] }) {
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {pageFilters.map((filt) => {
-            const colObj = columns.find((c) => (typeof c === "string" ? c === filt.col : c.name === filt.col));
-            const availableValues = colObj?.sample_values || filt.values || [];
+            const avail = getAvailableValues(filt.col);
+            const availableValues = avail.length > 0 ? avail : (filt.values || []);
 
             return (
               <div
                 key={filt.col}
                 style={{
-                  background: "#18181b",
-                  border: "1px solid #27272a",
+                  background: "var(--rpt-panel-2)",
+                  border: "1px solid var(--rpt-border)",
                   borderRadius: 6,
                   padding: 10,
                   display: "flex",
@@ -135,7 +157,7 @@ export function FilterTab({ columns = [] }) {
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: "#e4e4e7" }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: "var(--rpt-text)" }}>
                     {filt.col}
                   </span>
                   <button
@@ -168,9 +190,9 @@ export function FilterTab({ columns = [] }) {
                 </div>
 
                 {/* Values Checkbox List */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 120, overflowY: "auto" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 140, overflowY: "auto" }}>
                   {availableValues.map((val) => {
-                    const isChecked = (filt.values || []).includes(val);
+                    const isChecked = (filt.values || []).map(String).includes(String(val));
                     return (
                       <label
                         key={String(val)}
@@ -179,7 +201,7 @@ export function FilterTab({ columns = [] }) {
                           alignItems: "center",
                           gap: 6,
                           fontSize: 11,
-                          color: isChecked ? "#f4f4f5" : "#71717a",
+                          color: isChecked ? "var(--rpt-text)" : "var(--rpt-muted)",
                           cursor: "pointer",
                         }}
                       >
@@ -187,7 +209,7 @@ export function FilterTab({ columns = [] }) {
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => handleToggleValue(filt.col, val)}
-                          style={{ accentColor: "#8b5cf6" }}
+                          style={{ accentColor: "var(--rpt-accent)" }}
                         />
                         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {String(val)}

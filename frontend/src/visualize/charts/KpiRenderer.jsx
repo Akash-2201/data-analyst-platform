@@ -12,18 +12,29 @@ export function KpiRenderer({
   chartConfig = {},
   format = {},
 }) {
+  const rawAgg = (chartConfig.agg || "sum").toLowerCase();
   let displayValue = "-";
-  let metricLabel = chartConfig.agg ? chartConfig.agg.toUpperCase() : "METRIC";
-  let colName = chartConfig.xCol || chartConfig.yCol || "Total Records";
+  let metricLabel = rawAgg.toUpperCase();
+  let colName = chartConfig.yCol || chartConfig.xCol || "Total Records";
 
   if (data) {
-    if (data.value !== undefined && data.value !== null) {
-      displayValue = typeof data.value === "number" ? formatIndianNumber(data.value) : String(data.value);
-    } else if (Array.isArray(data.values) && data.values.length > 0) {
-      const sum = data.values.reduce((acc, v) => acc + (typeof v === "number" ? v : 0), 0);
-      displayValue = formatIndianNumber(sum);
+    const stats = data.stats || {};
+    let chosen;
+    if (rawAgg === "min" && stats.min !== undefined) chosen = stats.min;
+    else if (rawAgg === "max" && stats.max !== undefined) chosen = stats.max;
+    else if (rawAgg === "median" && stats.median !== undefined) chosen = stats.median;
+    else if (rawAgg === "count" && stats.count !== undefined) chosen = stats.count;
+    else if ((rawAgg === "avg" || rawAgg === "average" || rawAgg === "mean") && stats.mean !== undefined) chosen = stats.mean;
+    else if (rawAgg === "sum" && stats.sum !== undefined) chosen = stats.sum;
+    else if (data.value !== undefined && data.value !== null) chosen = data.value;
+    else if (Array.isArray(data.values) && data.values.length > 0) {
+      chosen = data.values.reduce((acc, v) => acc + (typeof v === "number" ? v : 0), 0);
     } else if (data.row_count !== undefined) {
-      displayValue = formatIndianNumber(data.row_count);
+      chosen = data.row_count;
+    }
+
+    if (chosen !== undefined && chosen !== null) {
+      displayValue = typeof chosen === "number" ? formatIndianNumber(chosen) : String(chosen);
     }
   }
 

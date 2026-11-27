@@ -23,6 +23,8 @@ export async function exportElementAsPng(
   if (root && targetTheme !== origTheme) {
     root.setAttribute("data-theme", targetTheme);
   }
+  const prevTransform = element.style.transform;
+  element.style.transform = "none";
 
   try {
     const bgColor = targetTheme === "light" ? "#ffffff" : "#09090b";
@@ -37,6 +39,7 @@ export async function exportElementAsPng(
     link.href = canvas.toDataURL("image/png");
     link.click();
   } finally {
+    element.style.transform = prevTransform;
     element.classList.remove("rpt-export-clean");
     if (root && targetTheme !== origTheme) {
       root.setAttribute("data-theme", origTheme);
@@ -51,6 +54,7 @@ export async function exportDashboardPdf({
   canvasRef = null,
   exportTheme = "current",
   currentTheme = "light",
+  onSwitchPage = null,
 }) {
   const visiblePages = (dashboard?.pages || []).filter((p) => !p.hidden);
   if (visiblePages.length === 0) {
@@ -58,6 +62,7 @@ export async function exportDashboardPdf({
     return;
   }
 
+  const origPageId = dashboard.activePageId;
   const root = canvasRef?.current?.closest(".rpt-dashboard-root");
   const origTheme = root?.getAttribute("data-theme") || currentTheme;
   const targetTheme = exportTheme === "current" ? origTheme : exportTheme;
@@ -91,14 +96,24 @@ export async function exportDashboardPdf({
         onProgress(`Exporting page ${i + 1} of ${totalPages}: ${page.name}...`);
       }
 
-      // Capture the current canvas if it matches active page, or offscreen
+      if (onSwitchPage) {
+        onSwitchPage(page.id);
+        await new Promise((r) => setTimeout(r, 450));
+      }
+
+      // Capture the active canvas at full 1:1 logical resolution without scale transform
       if (canvasRef && canvasRef.current) {
-        canvasRef.current.classList.add("rpt-export-clean");
+        const el = canvasRef.current;
+        const prevTransform = el.style.transform;
+        el.classList.add("rpt-export-clean");
+        el.style.transform = "none";
         try {
-          const canvas = await html2canvas(canvasRef.current, {
+          const canvas = await html2canvas(el, {
             scale: 2,
             useCORS: true,
             backgroundColor: bgColor,
+            width: pageW,
+            height: pageH,
             logging: false,
           });
 
@@ -118,7 +133,8 @@ export async function exportDashboardPdf({
             { align: "center" }
           );
         } finally {
-          canvasRef.current.classList.remove("rpt-export-clean");
+          el.style.transform = prevTransform;
+          el.classList.remove("rpt-export-clean");
         }
       }
     }
@@ -126,6 +142,9 @@ export async function exportDashboardPdf({
     const cleanFilename = `${(datasetFilename || "dashboard").replace(/\.[^/.]+$/, "")}_dashboard.pdf`;
     pdf.save(cleanFilename);
   } finally {
+    if (onSwitchPage && origPageId) {
+      onSwitchPage(origPageId);
+    }
     if (root && targetTheme !== origTheme) {
       root.setAttribute("data-theme", origTheme);
     }

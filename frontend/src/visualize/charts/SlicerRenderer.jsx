@@ -4,11 +4,13 @@
  * and date-range filtering.
  */
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { useDashboard } from "../dashboardContext";
+import { fetchColumnDistinctValues } from "../ChartTileContent";
 
 export function SlicerRenderer({
   tile,
+  datasetId,
   columns = [],
   isInteractive = false,
 }) {
@@ -19,16 +21,30 @@ export function SlicerRenderer({
 
   const slicerCol = tile.slicer?.col;
   const slicerType = tile.slicer?.type || "dropdown";
+  const [distinctValues, setDistinctValues] = useState([]);
 
-  // Find distinct sample values for this column
+  useEffect(() => {
+    let alive = true;
+    if (!slicerCol) {
+      setDistinctValues([]);
+      return;
+    }
+    fetchColumnDistinctValues(datasetId, slicerCol, columns).then((vals) => {
+      if (alive) setDistinctValues(vals);
+    });
+    return () => { alive = false; };
+  }, [datasetId, slicerCol, columns]);
+
   const colObj = (columns || []).find((c) =>
     typeof c === "string" ? c === slicerCol : c.name === slicerCol
   );
-  const sampleValues = colObj?.sample_values || ["Category A", "Category B", "Category C"];
+  const sampleValues = distinctValues.length > 0
+    ? distinctValues
+    : (colObj?.sample_values || ["Category A", "Category B", "Category C"]);
 
-  // Current page filter for this column
   const activeFilter = (activePage?.filters || []).find((f) => f.col === slicerCol);
   const selectedValues = activeFilter?.values || [];
+  const dateRange = activeFilter?.dateRange || { from: "", to: "" };
 
   const handleSelectDropdown = (val) => {
     if (!slicerCol) return;
@@ -141,24 +157,38 @@ export function SlicerRenderer({
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <input
             type="date"
+            aria-label="Start date"
+            value={dateRange.from || ""}
+            onChange={(e) => {
+              const nextRange = { ...dateRange, from: e.target.value };
+              dispatch({
+                type: "SET_PAGE_FILTER",
+                payload: { col: slicerCol, values: [], dateRange: nextRange },
+              });
+            }}
             style={{
-              background: "#18181b",
-              border: "1px solid #3f3f46",
-              color: "#f4f4f5",
               fontSize: 11,
               padding: "4px 6px",
               borderRadius: 4,
+              border: "1px solid var(--rpt-border)",
             }}
           />
           <input
             type="date"
+            aria-label="End date"
+            value={dateRange.to || ""}
+            onChange={(e) => {
+              const nextRange = { ...dateRange, to: e.target.value };
+              dispatch({
+                type: "SET_PAGE_FILTER",
+                payload: { col: slicerCol, values: [], dateRange: nextRange },
+              });
+            }}
             style={{
-              background: "#18181b",
-              border: "1px solid #3f3f46",
-              color: "#f4f4f5",
               fontSize: 11,
               padding: "4px 6px",
               borderRadius: 4,
+              border: "1px solid var(--rpt-border)",
             }}
           />
         </div>

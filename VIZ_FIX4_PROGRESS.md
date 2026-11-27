@@ -9,7 +9,7 @@ Project root: `c:\Users\j9698\OneDrive\Desktop\data-analyst-platform\data-analys
 - [x] STEP 3: POWER BI-STYLE FRAME (P3, P6)
 - [x] STEP 4: TOP TOOLBAR WITHOUT OVERLAP (P4)
 - [x] STEP 5: LEFT PANEL (P5)
-- [ ] STEP 6: FULL FUNCTIONAL AUDIT (P7)
+- [x] STEP 6: FULL FUNCTIONAL AUDIT (P7)
 - [ ] STEP 7: SELF-CHECK HELPER
 
 ## STEP 0 Diagnosis (real browser measurements @ 1920x950 & 1920x1080)

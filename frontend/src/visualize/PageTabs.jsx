@@ -63,7 +63,7 @@ export function PageTabs() {
 
   const handleStartRename = (page, e) => {
     if (e) e.stopPropagation();
-    if (mode === "view") return;
+    if (mode === "view" || editingPageId === page.id) return;
     setOpenPageMenu(null);
     setEditingPageId(page.id);
     setRenameText(page.name);
@@ -159,11 +159,19 @@ export function PageTabs() {
             <div
               key={page.id}
               className={`rpt-page-tab ${isActive ? "active" : ""} ${page.hidden ? "hidden-page" : ""}`}
-              onClick={() => dispatch({ type: "SET_ACTIVE_PAGE", payload: page.id })}
+              onClick={(e) => {
+                if (isEditing) return;
+                if (e.detail >= 2) {
+                  handleStartRename(page, e);
+                  return;
+                }
+                dispatch({ type: "SET_ACTIVE_PAGE", payload: page.id });
+              }}
               onDoubleClick={(e) => handleStartRename(page, e)}
               draggable={mode === "edit" && !isEditing}
               onDragStart={(e) => handleDragStart(idx, e)}
               onDragOver={(e) => handleDragOver(idx, e)}
+              onDragEnd={() => setDraggedIdx(null)}
               title={mode === "edit" ? "Double-click to rename, drag to reorder" : page.name}
             >
               {isEditing ? (
@@ -171,8 +179,11 @@ export function PageTabs() {
                   type="text"
                   value={renameText}
                   onChange={(e) => setRenameText(e.target.value)}
+                  onFocus={(e) => e.target.select()}
+                  onPointerDown={(e) => e.stopPropagation()}
                   onBlur={() => handleFinishRename(page.id)}
                   onKeyDown={(e) => {
+                    e.stopPropagation();
                     if (e.key === "Enter") handleFinishRename(page.id);
                     if (e.key === "Escape") setEditingPageId(null);
                   }}

@@ -926,6 +926,7 @@ body.rpt-active .viz-tab-container {
 }
 
 .rpt-tile.selected {
+  overflow: visible;
   outline: 2px solid var(--rpt-accent);
   box-shadow: 0 0 0 1px var(--rpt-accent), 0 8px 24px rgba(139, 92, 246, 0.25);
   z-index: 50 !important;
@@ -957,6 +958,8 @@ body.rpt-active .viz-tab-container {
   border-bottom: 1px solid var(--rpt-border);
   background-color: var(--rpt-tile-header);
   user-select: none;
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
 }
 
 .rpt-tile-title {
@@ -974,6 +977,8 @@ body.rpt-active .viz-tab-container {
   position: relative;
   overflow: hidden;
   padding: 8px;
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
 }
 
 .rpt-drag-overlay {
@@ -1221,7 +1226,13 @@ body.rpt-active .viz-tab-container {
   color: var(--rpt-chart-text) !important;
 }
 
-/* Ensure legacy charts remain readable */
+/* Ensure legacy charts remain readable & fit inside any tile dimensions */
+.rpt-legacy .recharts-responsive-container {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
 [data-theme="light"] .rpt-legacy {
   filter: contrast(1.05);
 }

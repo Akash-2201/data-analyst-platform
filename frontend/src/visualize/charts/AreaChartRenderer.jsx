@@ -3,7 +3,7 @@
  * Custom Power BI-style Area Chart renderer.
  */
 
-import React, { useMemo } from "react";
+import React, { useMemo, useId } from "react";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -52,13 +52,16 @@ export function AreaChartRenderer({
 
   const paletteColors = PALETTES[format.palette] || PALETTES.violet;
   const primaryColor = format.color || paletteColors[0];
-  const gradId = `areaGrad-${Math.random().toString(36).slice(2, 7)}`;
+  const rawGradId = useId();
+  const gradId = `areaGrad-${rawGradId.replace(/:/g, "")}`;
+  const xAxisTitle = format.showXTitle !== false ? (format.xTitle || data.x_label || chartConfig.xCol || "") : "";
+  const yAxisTitle = format.showYTitle !== false ? (format.yTitle || data.y_label || chartConfig.yCol || "") : "";
 
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart
         data={chartData}
-        margin={{ top: 12, right: 16, left: 0, bottom: 24 }}
+        margin={{ top: 12, right: 16, left: yAxisTitle ? 14 : 0, bottom: xAxisTitle ? 32 : 24 }}
         onClick={(e) => {
           if (isInteractive && onPointClick && e && e.activePayload && e.activePayload[0]) {
             const item = e.activePayload[0].payload;
@@ -78,6 +81,7 @@ export function AreaChartRenderer({
           stroke="var(--rpt-muted, #71717a)"
           fontSize={11}
           tickLine={false}
+          label={xAxisTitle ? { value: xAxisTitle, position: "insideBottom", offset: -16, fontSize: 10, fill: "var(--rpt-chart-text, #a1a1aa)" } : undefined}
           tick={{ fill: "var(--rpt-chart-text, #a1a1aa)", fontSize: 10 }}
         />
         <YAxis
@@ -85,6 +89,7 @@ export function AreaChartRenderer({
           fontSize={11}
           tickLine={false}
           axisLine={false}
+          label={yAxisTitle ? { value: yAxisTitle, angle: -90, position: "insideLeft", fontSize: 10, fill: "var(--rpt-chart-text, #a1a1aa)" } : undefined}
           tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v)}
         />
         <Tooltip
@@ -105,6 +110,7 @@ export function AreaChartRenderer({
           strokeWidth={2}
           fillOpacity={1}
           fill={`url(#${gradId})`}
+          isAnimationActive={false}
           cursor={isInteractive ? "pointer" : "default"}
         >
           {format.showLabels && (

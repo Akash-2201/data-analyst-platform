@@ -44,13 +44,15 @@ export const DEFAULT_FORMAT = {
   showLegend: true,
   showLabels: false,
   palette: "violet",
-  color: "#8b5cf6",
-  bg: "#18181b", // zinc-900
+  color: "",
+  bg: "",
   border: true,
-  borderColor: "#27272a", // zinc-800
+  borderColor: "",
   radius: 8,
   showXTitle: true,
   showYTitle: true,
+  xTitle: "",
+  yTitle: "",
 };
 
 export const DEFAULT_CHART_CONFIG = {

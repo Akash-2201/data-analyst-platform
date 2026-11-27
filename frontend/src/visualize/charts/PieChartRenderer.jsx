@@ -71,8 +71,11 @@ export function PieChartRenderer({
           cx="50%"
           cy="50%"
           innerRadius={donutMode ? "55%" : 0}
-          outerRadius="80%"
+          outerRadius="78%"
           paddingAngle={donutMode ? 3 : 1}
+          label={format.showLabels ? ({ name, percent }) => `${name} (${Math.round(percent * 100)}%)` : false}
+          labelLine={!!format.showLabels}
+          isAnimationActive={false}
           cursor={isInteractive ? "pointer" : "default"}
           onClick={(entry) => {
             if (isInteractive && onPointClick && entry) {

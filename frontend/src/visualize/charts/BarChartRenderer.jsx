@@ -54,17 +54,14 @@ export function BarChartRenderer({
   const paletteColors = PALETTES[format.palette] || PALETTES.violet;
   const primaryColor = format.color || paletteColors[0];
 
+  const xAxisTitle = format.showXTitle !== false ? (format.xTitle || data.x_label || chartConfig.xCol || "") : "";
+  const yAxisTitle = format.showYTitle !== false ? (format.yTitle || data.y_label || chartConfig.yCol || "") : "";
+
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
         data={chartData}
-        margin={{ top: 12, right: 16, left: 0, bottom: 24 }}
-        onClick={(e) => {
-          if (isInteractive && onPointClick && e && e.activePayload && e.activePayload[0]) {
-            const item = e.activePayload[0].payload;
-            onPointClick({ label: item.name, value: item.value });
-          }
-        }}
+        margin={{ top: 12, right: 16, left: yAxisTitle ? 14 : 0, bottom: xAxisTitle ? 32 : 24 }}
       >
         <CartesianGrid strokeDasharray="3 3" stroke="var(--rpt-chart-grid, #27272a)" vertical={false} />
         <XAxis
@@ -73,10 +70,12 @@ export function BarChartRenderer({
           fontSize={11}
           tickLine={false}
           interval={0}
+          label={xAxisTitle ? { value: xAxisTitle, position: "insideBottom", offset: -18, fontSize: 10, fill: "var(--rpt-chart-text, #a1a1aa)" } : undefined}
           tick={({ x, y, payload }) => (
             <text
               x={x}
               y={y + 10}
+              className="recharts-text recharts-cartesian-axis-tick-value"
               fill="var(--rpt-chart-text, #a1a1aa)"
               fontSize={10}
               textAnchor="middle"
@@ -91,6 +90,7 @@ export function BarChartRenderer({
           fontSize={11}
           tickLine={false}
           axisLine={false}
+          label={yAxisTitle ? { value: yAxisTitle, angle: -90, position: "insideLeft", fontSize: 10, fill: "var(--rpt-chart-text, #a1a1aa)" } : undefined}
           tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v)}
         />
         <Tooltip
@@ -108,18 +108,26 @@ export function BarChartRenderer({
           dataKey="value"
           fill={primaryColor}
           radius={[4, 4, 0, 0]}
+          isAnimationActive={false}
           cursor={isInteractive ? "pointer" : "default"}
+          onClick={(entry) => {
+            if (isInteractive && onPointClick && entry) {
+              const p = entry.payload || entry;
+              onPointClick({ label: p.name, value: p.value });
+            }
+          }}
         >
           {format.showLabels && (
             <LabelList dataKey="value" position="top" fill="var(--rpt-chart-text, #a1a1aa)" fontSize={10} />
           )}
           {chartData.map((entry, index) => {
             const isMatch = crossFilter ? crossFilter.value === entry.name : true;
+            const baseFill = format.color || paletteColors[index % paletteColors.length];
             const barFill = crossFilter
               ? isMatch
-                ? primaryColor
+                ? baseFill
                 : "rgba(113, 113, 122, 0.3)" // Dim non-matching in highlight mode
-              : paletteColors[index % paletteColors.length];
+              : baseFill;
             return <Cell key={`cell-${index}`} fill={barFill} />;
           })}
         </Bar>

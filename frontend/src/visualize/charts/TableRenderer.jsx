@@ -9,6 +9,7 @@ import React, { useState, useMemo } from "react";
 export function TableRenderer({
   data,
   columns = [],
+  chartConfig = {},
   crossFilter = null,
   onPointClick = null,
   isInteractive = false,
@@ -17,42 +18,69 @@ export function TableRenderer({
   const [sortCol, setSortCol] = useState(null);
   const [sortAsc, setSortAsc] = useState(true);
   const [page, setPage] = useState(0);
-  const pageSize = 8;
 
-  // Convert incoming chart data or columns into table rows
+  // Convert incoming chart data or selected columns into table rows
   const tableData = useMemo(() => {
-    if (!data) return { cols: [], rows: [] };
+    const selectedCols = Array.isArray(chartConfig?.tableCols) && chartConfig.tableCols.length > 0
+      ? chartConfig.tableCols
+      : null;
 
-    // If data has labels and values
-    if (Array.isArray(data.labels) && Array.isArray(data.values)) {
+    if (Array.isArray(data?.rows) && data.rows.length > 0) {
+      const allCols = data.cols || Object.keys(data.rows[0]);
+      const colsToUse = selectedCols
+        ? selectedCols.filter((c) => allCols.includes(c))
+        : allCols.slice(0, 5);
+      return {
+        cols: colsToUse.length ? colsToUse : allCols.slice(0, 5),
+        rows: data.rows,
+        isAggregated: true,
+      };
+    }
+
+    if (!selectedCols && data && Array.isArray(data.labels) && Array.isArray(data.values)) {
       const colX = data.x_label || "Category";
       const colY = data.y_label || "Value";
       const rows = data.labels.map((lbl, idx) => ({
         [colX]: String(lbl ?? ""),
         [colY]: data.values[idx] ?? 0,
       }));
-      return { cols: [colX, colY], rows };
+      return { cols: [colX, colY], rows, isAggregated: true };
     }
 
-    // Fallback: preview sample values from columns prop
     if (Array.isArray(columns) && columns.length > 0) {
-      const colNames = columns.slice(0, 5).map((c) => (typeof c === "string" ? c : c.name));
-      const maxRows = 5;
+      const pickedCols = selectedCols
+        ? columns.filter((c) => selectedCols.includes(typeof c === "string" ? c : c.name))
+        : columns.slice(0, 5);
+      const colNames = pickedCols.map((c) => (typeof c === "string" ? c : c.name));
+      const maxRows = Math.max(0, ...pickedCols.map((c) => (Array.isArray(c?.sample_values) ? c.sample_values.length : 0)));
       const rows = [];
       for (let r = 0; r < maxRows; r++) {
         const row = {};
-        columns.slice(0, 5).forEach((col) => {
+        pickedCols.forEach((col) => {
           const name = typeof col === "string" ? col : col.name;
-          const sample = col.sample_values ? col.sample_values[r] : "";
-          row[name] = sample ?? "";
+          row[name] = col.sample_values ? (col.sample_values[r] ?? "") : "";
         });
         rows.push(row);
       }
-      return { cols: colNames, rows };
+      if (rows.length > 0) {
+        return { cols: colNames, rows, isAggregated: false };
+      }
     }
 
-    return { cols: [], rows: [] };
-  }, [data, columns]);
+    if (data && Array.isArray(data.labels) && Array.isArray(data.values)) {
+      const colX = data.x_label || "Category";
+      const colY = data.y_label || "Value";
+      const rows = data.labels.map((lbl, idx) => ({
+        [colX]: String(lbl ?? ""),
+        [colY]: data.values[idx] ?? 0,
+      }));
+      return { cols: [colX, colY], rows, isAggregated: true };
+    }
+
+    return { cols: [], rows: [], isAggregated: false };
+  }, [data, columns, chartConfig?.tableCols]);
+
+  const pageSize = tableData.isAggregated ? 8 : 4;
 
   // Filtered rows by search term
   const filteredRows = useMemo(() => {
