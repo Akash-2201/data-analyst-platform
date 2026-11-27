@@ -14,52 +14,61 @@
   overflow-x: clip !important;
 }
 
-.page.viz-active {
-  max-width: 100vw !important;
-  width: 100vw !important;
-  padding: 0 !important;
+/* Collapse top bands & restore full-width workspace ONLY while Visualize is mounted */
+body.rpt-active .page {
+  max-width: 100% !important;
+  width: 100% !important;
   margin: 0 !important;
-  height: 100vh !important;
-  max-height: 100vh !important;
-  overflow: hidden !important;
-  display: flex !important;
-  flex-direction: column !important;
-}
-
-.page.viz-active .report-wrapper {
-  flex: 1 1 0% !important;
+  padding: 0 8px 8px 8px !important;
   min-height: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  padding: 0 12px 10px 12px !important;
-  margin: 0 !important;
-  overflow: hidden !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+  display: block !important;
 }
 
-.page.viz-active .filename,
-.page.viz-active .stat-strip,
-.page.viz-active .masthead {
+body.rpt-active .app-navbar {
+  margin: 0 -8px 0 -8px !important;
+  width: calc(100% + 16px) !important;
+  position: relative !important;
+}
+
+body.rpt-active .masthead,
+body.rpt-active .filename,
+body.rpt-active .stat-strip {
   display: none !important;
-}
-
-/* Collapse report-wrapper padding/margins when Visualize is active */
-.page.viz-active .report-wrapper {
+  margin: 0 !important;
   padding-top: 0 !important;
-  margin-top: 0 !important;
-}
-
-.page.viz-active .tab-switcher {
-  flex: 0 0 auto !important;
-  margin: 4px 0 6px 0 !important;
-  padding: 3px !important;
-}
-
-.page.viz-active .viz-tab-container {
-  flex: 1 1 0% !important;
+  padding-bottom: 0 !important;
   min-height: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
+}
+
+body.rpt-active .report-wrapper {
+  animation: none !important;
+  transform: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+}
+
+body.rpt-active .tab-switcher {
+  margin: 2px 0 4px 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  min-height: 0 !important;
+}
+
+body.rpt-active .tab-btn {
+  padding: 5px 18px !important;
+  line-height: 1.2 !important;
+}
+
+body.rpt-active .viz-tab-container {
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-height: 0 !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -136,6 +145,13 @@
   .rpt-dashboard-root {
     height: calc(100vh - var(--rpt-top, 110px) - 8px);
   }
+}
+
+.rpt-dashboard-root:fullscreen {
+  width: 100vw !important;
+  height: 100dvh !important;
+  border-radius: 0;
+  border: none;
 }
 
 .rpt-dashboard-root * {

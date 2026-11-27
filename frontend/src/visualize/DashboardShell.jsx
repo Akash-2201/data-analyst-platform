@@ -128,12 +128,18 @@ export function DashboardShell({
     });
   }, [state.present, state.past, state.future, datasetId, zoomMode, setReportState]);
 
+  const lastTopRef = useRef(-1);
+
   // Measure workspace top offset (in normal flow) for STEP 2 height calculation, and attach rpt-active body class
   const measureTop = useCallback(() => {
     if (!rootRef.current) return;
-    const rect = rootRef.current.getBoundingClientRect();
-    const topVal = document.fullscreenElement ? 0 : Math.max(0, Math.round(rect.top));
-    rootRef.current.style.setProperty("--rpt-top", `${topVal}px`);
+    const topVal = document.fullscreenElement
+      ? 0
+      : Math.max(0, Math.round(rootRef.current.getBoundingClientRect().top + (window.scrollY || window.pageYOffset || 0)));
+    if (topVal !== lastTopRef.current) {
+      lastTopRef.current = topVal;
+      rootRef.current.style.setProperty("--rpt-top", `${topVal}px`);
+    }
   }, []);
 
   useEffect(() => {

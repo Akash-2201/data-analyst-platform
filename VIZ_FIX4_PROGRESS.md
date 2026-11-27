@@ -5,7 +5,7 @@ Project root: `c:\Users\j9698\OneDrive\Desktop\data-analyst-platform\data-analys
 ## Steps
 - [x] STEP 0: DIAGNOSE (no edits)
 - [x] STEP 1: FIX SCROLLING (P1)
-- [ ] STEP 2: FULL-HEIGHT WORKSPACE (P2, P3)
+- [x] STEP 2: FULL-HEIGHT WORKSPACE (P2, P3)
 - [ ] STEP 3: POWER BI-STYLE FRAME (P3, P6)
 - [ ] STEP 4: TOP TOOLBAR WITHOUT OVERLAP (P4)
 - [ ] STEP 5: LEFT PANEL (P5)
