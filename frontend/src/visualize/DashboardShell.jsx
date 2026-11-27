@@ -176,6 +176,92 @@ export function DashboardShell({
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
+  // Dev-mode self-check helper for automated layout & overlap assertions
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+
+    window.__rptSelfCheck = () => {
+      const tb = document.querySelector('[data-rpt="topbar"]');
+      const rootEl = document.querySelector(".rpt-dashboard-root");
+      const sb = document.querySelector('[data-rpt="statusbar"]');
+
+      const overlaps = [];
+      if (tb) {
+        const items = Array.from(
+          tb.querySelectorAll('button, input, select, [class*="badge"]')
+        ).filter((el) => {
+          if (el.closest(".rpt-topbar-popover, .rpt-export-menu")) return false;
+          const st = window.getComputedStyle(el);
+          if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) {
+            return false;
+          }
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        });
+
+        const describeEl = (el) =>
+          (el.getAttribute("aria-label") ||
+            el.getAttribute("title") ||
+            el.textContent?.trim() ||
+            el.value ||
+            el.className ||
+            el.tagName).slice(0, 40);
+
+        for (let i = 0; i < items.length; i++) {
+          const a = items[i];
+          const r1 = a.getBoundingClientRect();
+          for (let j = i + 1; j < items.length; j++) {
+            const b = items[j];
+            if (a.contains(b) || b.contains(a)) continue;
+            const r2 = b.getBoundingClientRect();
+            const ix = Math.min(r1.right, r2.right) - Math.max(r1.left, r2.left);
+            const iy = Math.min(r1.bottom, r2.bottom) - Math.max(r1.top, r2.top);
+            if (ix > 1 && iy > 1) {
+              overlaps.push({
+                a: describeEl(a),
+                b: describeEl(b),
+                ix: Math.round(ix),
+                iy: Math.round(iy),
+              });
+            }
+          }
+        }
+      }
+
+      const rootRect = rootEl ? rootEl.getBoundingClientRect() : null;
+      const sbRect = sb ? sb.getBoundingClientRect() : null;
+      const workspaceBottomGap = rootRect
+        ? Math.round(window.innerHeight - rootRect.bottom)
+        : null;
+      const statusBarVisible = Boolean(
+        sbRect &&
+          sbRect.height > 0 &&
+          sbRect.top >= -1 &&
+          sbRect.bottom <= window.innerHeight + 1
+      );
+      const pageScrollable =
+        document.documentElement.scrollHeight > document.documentElement.clientHeight + 2 ||
+        document.body.scrollHeight > document.body.clientHeight + 2;
+      const topbarOverflowing = Boolean(tb && tb.scrollWidth > tb.clientWidth + 2);
+
+      return {
+        overlaps,
+        workspaceBottomGap,
+        statusBarVisible,
+        pageScrollable,
+        topbarOverflowing,
+      };
+    };
+
+    return () => {
+      try {
+        delete window.__rptSelfCheck;
+      } catch {
+        window.__rptSelfCheck = undefined;
+      }
+    };
+  }, []);
+
   const handleToggleFullscreen = async () => {
     try {
       if (!document.fullscreenElement) {
