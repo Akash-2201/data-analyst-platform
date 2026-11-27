@@ -3,7 +3,7 @@
  * Left panel (260px): Visualizations gallery and dataset fields grouped by type.
  */
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import { useDashboard } from "./dashboardContext";
 import {
   VISUALIZATION_TYPES,
@@ -11,6 +11,23 @@ import {
 } from "./constants";
 import { createDefaultTile, findFirstFreeSpot, classifyColumn } from "./utils";
 import { getSmartRecommendations } from "./autoDashboard";
+
+const VIZ_ICONS = {
+  bar: "📊",
+  line: "📈",
+  area: "🏔️",
+  pie: "🥧",
+  donut: "🍩",
+  scatter: "⚬",
+  histogram: "📶",
+  box_plot: "⊟",
+  heatmap: "▦",
+  table: "▤",
+  kpi: "🔢",
+  map: "🗺️",
+  slicer: "🔍",
+  text: "T",
+};
 
 export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, onToggleCollapse }) {
   const { state, dispatch } = useDashboard();
@@ -21,6 +38,18 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
   const [dataFieldsSectionOpen, setDataFieldsSectionOpen] = useState(true);
   const [showMore, setShowMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const vizWrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!showMore) return;
+    const onDocDown = (e) => {
+      if (vizWrapRef.current && !vizWrapRef.current.contains(e.target)) {
+        setShowMore(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocDown);
+    return () => document.removeEventListener("mousedown", onDocDown);
+  }, [showMore]);
 
   // Sub-group accordions inside Data Fields
   const [numOpen, setNumOpen] = useState(true);
@@ -200,110 +229,94 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
         )}
       </div>
       {/* =========================================================================
-          SECTION 1: VISUALIZATIONS (Compact grid, Collapsible, default expanded)
+          SECTION 1: VISUALIZATIONS (6-col icon-only grid, <=150px, More popover)
           ========================================================================= */}
-      <div
-        className="rpt-panel-header"
-        style={{ cursor: "pointer", userSelect: "none" }}
-        onClick={() => setVizSectionOpen(!vizSectionOpen)}
-      >
-        <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span>📊 Visualizations</span>
-          {selectedTile && (
-            <span style={{ fontSize: 9, color: "#a78bfa", textTransform: "none" }}>
-              (Tile Active)
-            </span>
-          )}
-        </span>
-        <span style={{ fontSize: 11, color: "#71717a" }}>{vizSectionOpen ? "▴" : "▾"}</span>
-      </div>
+      <div ref={vizWrapRef} className="rpt-viz-section">
+        <div
+          className="rpt-panel-header"
+          style={{ cursor: "pointer", userSelect: "none" }}
+          onClick={() => setVizSectionOpen(!vizSectionOpen)}
+        >
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span>📊 Visualizations</span>
+            {selectedTile && (
+              <span style={{ fontSize: 9, color: "var(--rpt-accent)", textTransform: "none" }}>
+                (Active)
+              </span>
+            )}
+          </span>
+          <span style={{ fontSize: 11, color: "var(--rpt-muted)" }}>{vizSectionOpen ? "▴" : "▾"}</span>
+        </div>
 
-      {vizSectionOpen && (
-        <div style={{ flexShrink: 0, maxHeight: 220, overflowY: "auto", borderBottom: "1px solid #27272a" }}>
-          {/* Main Visualizations 4-Column Grid */}
-          <div style={{ padding: "8px 10px", display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 4 }}>
-            {VISUALIZATION_TYPES.map((v) => (
+        {vizSectionOpen && (
+          <div className="rpt-viz-grid-wrap">
+            <div className="rpt-viz-grid">
+              {VISUALIZATION_TYPES.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  className="rpt-btn rpt-viz-icon-btn"
+                  onClick={() => handleAddTile(v.id)}
+                  title={v.label}
+                  aria-label={v.label}
+                >
+                  <span>{VIZ_ICONS[v.id] || "📊"}</span>
+                </button>
+              ))}
               <button
-                key={v.id}
                 type="button"
-                className="rpt-btn"
-                style={{
-                  flexDirection: "column",
-                  padding: "4px 2px",
-                  gap: 2,
-                  fontSize: 9,
-                  textAlign: "center",
-                  height: 56,
-                  justifyContent: "center",
-                }}
-                onClick={() => handleAddTile(v.id)}
-                title={`Add ${v.label} to active page`}
+                className={`rpt-btn rpt-viz-icon-btn ${showMore ? "rpt-btn-primary" : ""}`}
+                onClick={() => setShowMore((prev) => !prev)}
+                title="More chart types"
+                aria-label="More chart types"
               >
-                <span style={{ fontSize: 14 }}>
-                  {v.id === "bar" ? "📊" : v.id === "line" ? "📈" : v.id === "area" ? "📉" : v.id === "pie" ? "🥧" : v.id === "donut" ? "🍩" : v.id === "scatter" ? "⚬" : v.id === "table" ? "▦" : v.id === "kpi" ? "🔢" : v.id === "map" ? "🗺️" : v.id === "slicer" ? "🔍" : v.id === "text" ? "T" : "📊"}
-                </span>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", width: "100%", whiteSpace: "nowrap" }}>
-                  {v.label}
-                </span>
+                <span>⋯</span>
               </button>
-            ))}
-          </div>
-
-          {/* Collapsible More Charts */}
-          <div style={{ padding: "0 10px 8px 10px" }}>
-            <button
-              type="button"
-              className="rpt-btn"
-              style={{ width: "100%", justifyContent: "center", fontSize: 10, padding: "4px 6px" }}
-              onClick={() => setShowMore(!showMore)}
-            >
-              {showMore ? "▴ Less Charts" : "▾ More Charts (Stacked, etc.)"}
-            </button>
+            </div>
 
             {showMore && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 4, marginTop: 6 }}>
-                {MORE_VISUALIZATION_TYPES.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    className="rpt-btn"
-                    style={{
-                      fontSize: 9,
-                      padding: "4px 4px",
-                      justifyContent: "flex-start",
-                      overflow: "hidden",
-                    }}
-                    onClick={() => handleAddTile(v.id)}
-                    title={`Add ${v.label}`}
-                  >
-                    <span>📈</span>
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {v.label}
-                    </span>
-                  </button>
-                ))}
+              <div className="rpt-more-viz-popover">
+                <div className="rpt-more-viz-title">More Visuals</div>
+                <div className="rpt-more-viz-list">
+                  {MORE_VISUALIZATION_TYPES.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      className="rpt-btn rpt-more-viz-item"
+                      onClick={() => {
+                        handleAddTile(v.id);
+                        setShowMore(false);
+                      }}
+                      title={v.label}
+                      aria-label={v.label}
+                    >
+                      <span>📈</span>
+                      <span className="rpt-more-viz-label">{v.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* =========================================================================
           SECTION 2: SMART RECOMMENDATIONS (Collapsible, default COLLAPSED)
           ========================================================================= */}
       {recommendations.length > 0 && (
-        <div>
+        <div style={{ flexShrink: 0 }}>
           <div
             className="rpt-panel-header"
-            style={{ cursor: "pointer", userSelect: "none", color: "#c4b5fd" }}
+            style={{ cursor: "pointer", userSelect: "none", color: "var(--rpt-accent)" }}
             onClick={() => setRecSectionOpen(!recSectionOpen)}
           >
             <span>✨ Recommendations ({recommendations.length})</span>
-            <span style={{ fontSize: 11, color: "#71717a" }}>{recSectionOpen ? "▴" : "▾"}</span>
+            <span style={{ fontSize: 11, color: "var(--rpt-muted)" }}>{recSectionOpen ? "▴" : "▾"}</span>
           </div>
 
           {recSectionOpen && (
-            <div style={{ padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6, maxHeight: 180, overflowY: "auto", borderBottom: "1px solid #27272a" }}>
+            <div style={{ padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6, maxHeight: 160, overflowY: "auto", borderBottom: "1px solid var(--rpt-border)" }}>
               {recommendations.slice(0, 4).map((rec) => (
                 <div
                   key={rec.id}
@@ -321,11 +334,11 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                     gap: 2,
                   }}
                 >
-                  <div style={{ fontSize: 10, fontWeight: 600, color: "#e4e4e7", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <div style={{ fontSize: 10, fontWeight: 600, color: "var(--rpt-text)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                     <span>+ {rec.chartType.toUpperCase()}</span>
-                    <span style={{ fontSize: 8, color: "#a78bfa" }}>Click to Add</span>
+                    <span style={{ fontSize: 8, color: "var(--rpt-accent)" }}>Click to Add</span>
                   </div>
-                  <div style={{ fontSize: 10, color: "#a1a1aa", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <div style={{ fontSize: 10, color: "var(--rpt-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {rec.label}
                   </div>
                 </div>
@@ -336,28 +349,28 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
       )}
 
       {/* =========================================================================
-          SECTION 3: DATA FIELDS (Expanded, flex: 1 1 auto, min-height: 240px, search, scroll)
+          SECTION 3: DATA FIELDS (flex: 1 1 auto, min-height: 0, sticky search, scroll)
           ========================================================================= */}
-      <div style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 240, overflow: "hidden" }}>
+      <div style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, overflow: "hidden" }}>
         {/* DATA FIELDS Header */}
         <div
           className="rpt-panel-header"
-          style={{ cursor: "pointer", userSelect: "none" }}
+          style={{ cursor: "pointer", userSelect: "none", flexShrink: 0 }}
           onClick={() => setDataFieldsSectionOpen(!dataFieldsSectionOpen)}
         >
           <span>Data Fields</span>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span className="rpt-badge" style={{ fontSize: 10, background: "#27272a", color: "#a1a1aa", padding: "1px 6px", borderRadius: 10 }}>
+            <span className="rpt-badge" style={{ fontSize: 10, background: "var(--rpt-panel-2)", border: "1px solid var(--rpt-border)", color: "var(--rpt-muted)", padding: "1px 6px", borderRadius: 10 }}>
               {columns.length}
             </span>
-            <span style={{ fontSize: 11, color: "#71717a" }}>{dataFieldsSectionOpen ? "▴" : "▾"}</span>
+            <span style={{ fontSize: 11, color: "var(--rpt-muted)" }}>{dataFieldsSectionOpen ? "▴" : "▾"}</span>
           </div>
         </div>
 
         {dataFieldsSectionOpen && (
-          <div style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, overflow: "hidden" }}>
-            {/* Search Box */}
-            <div style={{ padding: "6px 10px 4px 10px", flexShrink: 0 }}>
+          <div className="rpt-fields-scroll">
+            {/* Sticky Search Box */}
+            <div className="rpt-fields-search-sticky">
               <input
                 type="text"
                 value={searchQuery}
@@ -367,10 +380,8 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                   width: "100%",
                   padding: "5px 8px",
                   fontSize: 11,
-                  background: "#18181b",
-                  border: "1px solid #27272a",
+                  border: "1px solid var(--rpt-border)",
                   borderRadius: 4,
-                  color: "#f4f4f5",
                   outline: "none",
                 }}
               />
@@ -378,13 +389,13 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
 
             {/* Tip for Field Assignment */}
             {selectedTile && selectedTile.kind === "chart" && (
-              <div style={{ padding: "4px 10px", background: "rgba(139, 92, 246, 0.1)", borderBottom: "1px solid #27272a", fontSize: 10, color: "#c4b5fd", flexShrink: 0 }}>
+              <div style={{ padding: "4px 6px", marginBottom: 4, background: "rgba(139, 92, 246, 0.1)", borderRadius: 4, fontSize: 10, color: "var(--rpt-accent)" }}>
                 💡 Click field: Number → Y, Text/Date → X
               </div>
             )}
 
-            {/* Fields List - independent scroll area */}
-            <div style={{ padding: "6px 10px", display: "flex", flexDirection: "column", gap: 8, flex: "1 1 auto", overflowY: "auto" }}>
+            {/* Fields Groups */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {/* Numerical */}
               {filteredCategorized.numerical.length > 0 && (
                 <div>
@@ -403,9 +414,9 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                       onClick={() => handleFieldClick(col)}
                       title={selectedTile ? `Assign ${col.name} to selected visual` : col.name}
                       style={{
-                        padding: "4px 6px",
+                        padding: "3px 6px",
                         fontSize: 11,
-                        color: "#e4e4e7",
+                        color: "var(--rpt-text)",
                         cursor: "pointer",
                         borderRadius: 4,
                         display: "flex",
@@ -416,7 +427,7 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                       }}
                     >
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{col.name}</span>
-                      <span style={{ fontSize: 9, color: "#60a5fa" }}>
+                      <span style={{ fontSize: 9, color: "#3b82f6", fontWeight: 600 }}>
                         {selectedTile?.chartConfig?.yCol === col.name ? "Y-Axis" : col.defaultAgg || "123"}
                       </span>
                     </div>
@@ -430,7 +441,7 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                   <div
                     className="rpt-section-title"
                     onClick={() => setTextOpen(!textOpen)}
-                    style={{ padding: "2px 0 4px 0", color: "#34d399", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                    style={{ padding: "2px 0 4px 0", color: "#10b981", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}
                   >
                     <span>Aa Text ({filteredCategorized.text.length})</span>
                     <span style={{ fontSize: 9 }}>{textOpen ? "▴" : "▾"}</span>
@@ -442,9 +453,9 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                       onClick={() => handleFieldClick(col)}
                       title={selectedTile ? `Assign ${col.name} to selected visual` : col.name}
                       style={{
-                        padding: "4px 6px",
+                        padding: "3px 6px",
                         fontSize: 11,
-                        color: "#e4e4e7",
+                        color: "var(--rpt-text)",
                         cursor: "pointer",
                         borderRadius: 4,
                         display: "flex",
@@ -455,7 +466,7 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                       }}
                     >
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{col.name}</span>
-                      <span style={{ fontSize: 9, color: "#34d399" }}>
+                      <span style={{ fontSize: 9, color: "#10b981", fontWeight: 600 }}>
                         {selectedTile?.chartConfig?.xCol === col.name ? "X-Axis" : (col.subType === "Identifier" ? "id" : "txt")}
                       </span>
                     </div>
@@ -469,7 +480,7 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                   <div
                     className="rpt-section-title"
                     onClick={() => setDateOpen(!dateOpen)}
-                    style={{ padding: "2px 0 4px 0", color: "#fbbf24", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                    style={{ padding: "2px 0 4px 0", color: "#f59e0b", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}
                   >
                     <span>📅 Date ({filteredCategorized.date.length})</span>
                     <span style={{ fontSize: 9 }}>{dateOpen ? "▴" : "▾"}</span>
@@ -481,9 +492,9 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                       onClick={() => handleFieldClick(col)}
                       title={selectedTile ? `Assign ${col.name} to selected visual` : col.name}
                       style={{
-                        padding: "4px 6px",
+                        padding: "3px 6px",
                         fontSize: 11,
-                        color: "#e4e4e7",
+                        color: "var(--rpt-text)",
                         cursor: "pointer",
                         borderRadius: 4,
                         display: "flex",
@@ -494,7 +505,7 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                       }}
                     >
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{col.name}</span>
-                      <span style={{ fontSize: 9, color: "#fbbf24" }}>
+                      <span style={{ fontSize: 9, color: "#f59e0b", fontWeight: 600 }}>
                         {selectedTile?.chartConfig?.xCol === col.name ? "X-Axis" : "date"}
                       </span>
                     </div>
@@ -508,7 +519,7 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                   <div
                     className="rpt-section-title"
                     onClick={() => setLocOpen(!locOpen)}
-                    style={{ padding: "2px 0 4px 0", color: "#f472b6", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                    style={{ padding: "2px 0 4px 0", color: "#ec4899", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}
                   >
                     <span>📍 Location ({filteredCategorized.location.length})</span>
                     <span style={{ fontSize: 9 }}>{locOpen ? "▴" : "▾"}</span>
@@ -520,9 +531,9 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                       onClick={() => handleFieldClick(col)}
                       title={selectedTile ? `Assign ${col.name} to selected visual` : col.name}
                       style={{
-                        padding: "4px 6px",
+                        padding: "3px 6px",
                         fontSize: 11,
-                        color: "#e4e4e7",
+                        color: "var(--rpt-text)",
                         cursor: "pointer",
                         borderRadius: 4,
                         display: "flex",
@@ -531,7 +542,7 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                       }}
                     >
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{col.name}</span>
-                      <span style={{ fontSize: 9, color: "#f472b6" }}>geo</span>
+                      <span style={{ fontSize: 9, color: "#ec4899", fontWeight: 600 }}>geo</span>
                     </div>
                   ))}
                 </div>
@@ -543,13 +554,13 @@ export function LeftPanel({ columns = [], isOpen = false, isCollapsed = false, o
                   <div
                     className="rpt-section-title"
                     onClick={() => setFlagsOpen(!flagsOpen)}
-                    style={{ padding: "2px 0 4px 0", color: "#a1a1aa", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                    style={{ padding: "2px 0 4px 0", color: "var(--rpt-muted)", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}
                   >
                     <span>🚩 Flags ({filteredCategorized.flags.length})</span>
                     <span style={{ fontSize: 9 }}>{flagsOpen ? "▴" : "▾"}</span>
                   </div>
                   {flagsOpen && filteredCategorized.flags.map((col) => (
-                    <div key={col.name} style={{ fontSize: 10, color: "#a1a1aa", padding: "3px 6px" }}>
+                    <div key={col.name} className="rpt-field-item" onClick={() => handleFieldClick(col)} style={{ fontSize: 11, color: "var(--rpt-muted)", padding: "3px 6px", cursor: "pointer", borderRadius: 4 }}>
                       {col.name}
                     </div>
                   ))}

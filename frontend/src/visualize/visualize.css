@@ -184,20 +184,105 @@ body.rpt-active .viz-tab-container {
 }
 
 /* --------------------------------------------------------------------------
-   Left Panel (240px)
+   Left Panel (268px: fits 6x40px grid without clipping)
    -------------------------------------------------------------------------- */
 .rpt-left-panel {
-  width: 240px;
-  min-width: 240px;
-  max-width: 240px;
+  width: 268px;
+  min-width: 268px;
+  max-width: 268px;
   background-color: var(--rpt-panel);
   border-right: 1px solid var(--rpt-border);
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow: hidden;
-  z-index: 20;
+  overflow: visible;
+  position: relative;
+  z-index: 22;
   transition: width 0.15s ease;
+}
+
+.rpt-viz-section {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.rpt-viz-grid-wrap {
+  max-height: 150px;
+  border-bottom: 1px solid var(--rpt-border);
+  padding: 6px 8px;
+  position: relative;
+}
+
+.rpt-viz-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+}
+
+.rpt-viz-icon-btn {
+  padding: 0 !important;
+  height: 36px;
+  min-width: 0;
+  justify-content: center;
+  font-size: 16px;
+}
+
+.rpt-more-viz-popover {
+  position: absolute;
+  top: 100%;
+  left: 8px;
+  right: 8px;
+  margin-top: 2px;
+  background-color: var(--rpt-panel);
+  border: 1px solid var(--rpt-border);
+  border-radius: 6px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  padding: 8px;
+  z-index: 250;
+}
+
+.rpt-more-viz-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rpt-muted);
+  margin-bottom: 6px;
+}
+
+.rpt-more-viz-list {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+}
+
+.rpt-more-viz-item {
+  font-size: 10px !important;
+  padding: 4px 6px !important;
+  justify-content: flex-start !important;
+  overflow: hidden;
+}
+
+.rpt-more-viz-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rpt-fields-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 8px 8px 8px;
+}
+
+.rpt-fields-search-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background-color: var(--rpt-panel);
+  padding: 6px 0;
 }
 
 .rpt-left-panel.collapsed {
@@ -269,7 +354,7 @@ body.rpt-active .viz-tab-container {
 }
 
 .rpt-panel-header {
-  padding: 12px 14px;
+  padding: 7px 10px;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
