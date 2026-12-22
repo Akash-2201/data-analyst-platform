@@ -35,6 +35,14 @@ from app.cleaning import (
     cluster_categorical_column,
     is_antonym_or_prefix_pair,
 )
+from app.date_engine import (
+    DATE_OUTPUT_FORMATS,
+    DEFAULT_DATE_OUTPUT_FORMAT,
+    analyze_date_series_summary,
+    format_ymd,
+    is_date_column_fast,
+    _vectorized_evaluate_series,
+)
 from app.gemini_config import GEMINI_MODELS_TO_TRY
 
 logger = logging.getLogger(__name__)
@@ -174,130 +182,110 @@ def _passes_edit_distance_check(canonical: str, variant: str, confidence: str = 
 # Date-format standardization helpers
 # ---------------------------------------------------------------------------
 
-DATE_STYLES = ["YYYY-MM-DD", "DD-MM-YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "DD Mon YYYY"]
+DATE_STYLES = list(DATE_OUTPUT_FORMATS)
 
 
 def _is_datetime_column(series: pd.Series, col_meta: dict[str, Any]) -> bool:
     """Check if a column is a date/datetime column."""
-    inferred = (col_meta.get("inferred_type") or "").lower()
-    if inferred in ("datetime", "date"):
-        return True
-    col_name = str(col_meta.get("name") or series.name or "").lower()
-    if any(k in col_name for k in ("date", "dob", "timestamp", "time")):
-        non_null = series.dropna().astype(str)
-        if not non_null.empty:
-            parsed = pd.to_datetime(non_null, errors="coerce", format="mixed")
-            if parsed.notna().mean() >= 0.4:
-                return True
-    non_null = series.dropna().astype(str)
-    if len(non_null) >= 3:
-        sample = non_null.head(50)
-        parsed = pd.to_datetime(sample, errors="coerce", format="mixed")
-        if parsed.notna().mean() >= 0.7:
-            return True
-    return False
+    col_name = str(col_meta.get("name") or series.name or "")
+    return is_date_column_fast(series, col_name, col_meta.get("inferred_type") or "")
 
 
 def _format_timestamp(ts: pd.Timestamp | None, style: str) -> str:
-    """Format a Timestamp into one of the 5 supported date styles."""
+    """Format a Timestamp into one of the supported date styles."""
     if ts is None or pd.isna(ts):
         return ""
     try:
-        if style == "YYYY-MM-DD":
-            return ts.strftime("%Y-%m-%d")
-        elif style == "DD-MM-YYYY":
-            return ts.strftime("%d-%m-%Y")
-        elif style == "DD/MM/YYYY":
-            return ts.strftime("%d/%m/%Y")
-        elif style == "MM/DD/YYYY":
-            return ts.strftime("%m/%d/%Y")
-        elif style == "DD Mon YYYY":
-            return ts.strftime("%d %b %Y")
+        return format_ymd(int(ts.year), int(ts.month), int(ts.day), style)
     except Exception:
         return ""
-    return ts.strftime("%Y-%m-%d")
 
 
-def _analyze_date_column(series: pd.Series, col_name: str) -> dict[str, Any]:
+def _analyze_date_column(series: pd.Series, col_name: str, include_items: bool = True) -> dict[str, Any]:
     """
-    Parse distinct values in a date column, detect ambiguity, and precompute style formats.
-    Returns metadata required for format-selector UI and standardize_date_format operation.
+    Analyze a date column using shared vectorized date_engine.
+    Returns summary metadata (plus legacy date_items only for small direct Python callers).
     """
-    non_null = series.dropna().astype(str)
-    val_counts = non_null.value_counts()
-    distinct_values = {str(k): int(v) for k, v in val_counts.items()}
+    summary = analyze_date_series_summary(
+        series,
+        col_name,
+        output_format=DEFAULT_DATE_OUTPUT_FORMAT,
+        page=1,
+        page_size=20,
+    )
 
-    items = []
-    for raw_val, count in val_counts.items():
-        s = str(raw_val).strip()
-        if not s:
-            continue
+    if include_items and len(series) <= 500:
+        ev = _vectorized_evaluate_series(series, col_name)
+        non_null_mask = ev["status"] != 0
+        raw_arr = ev["raw_str"]
+        counts: dict[str, int] = {}
+        first_pos: dict[str, int] = {}
+        for pos in range(ev["n"]):
+            if non_null_mask[pos]:
+                rv = str(raw_arr[pos])
+                counts[rv] = counts.get(rv, 0) + 1
+                if rv not in first_pos:
+                    first_pos[rv] = pos
 
-        has_month_name = bool(re.search(r"[a-zA-Z]", s))
-        year_first = bool(re.match(r"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}", s))
+        items: list[dict[str, Any]] = []
+        default_map: dict[str, str] = {}
+        for rv, cnt in sorted(counts.items(), key=lambda kv: -kv[1]):
+            pos = first_pos[rv]
+            st = int(ev["status"][pos])
+            rsn = str(ev["reason"][pos])
+            amb = rsn in ("ambiguous", "conflict")
+            formats: dict[str, str] = {}
+            alt_formats: dict[str, str] = {}
+            dayfirst_prev = None
+            monthfirst_prev = None
+            if st == 1:
+                yy, mm, dd = int(ev["y"][pos]), int(ev["m"][pos]), int(ev["d"][pos])
+                for style in DATE_OUTPUT_FORMATS:
+                    formats[style] = format_ymd(yy, mm, dd, style)
+                dayfirst_prev = formats.get("DD Mon YYYY")
+                monthfirst_prev = dayfirst_prev
+                if formats.get(DEFAULT_DATE_OUTPUT_FORMAT) and formats[DEFAULT_DATE_OUTPUT_FORMAT] != rv:
+                    default_map[rv] = formats[DEFAULT_DATE_OUTPUT_FORMAT]
+            elif amb:
+                m_x = re.match(r"^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\s*$", rv)
+                if m_x:
+                    p1, p2, yr = int(m_x.group(1)), int(m_x.group(2)), int(m_x.group(3))
+                    try:
+                        from datetime import date as _dt
+                        d_df = _dt(yr, p2, p1)
+                        dayfirst_prev = format_ymd(yr, p2, p1, "DD Mon YYYY")
+                        for style in DATE_OUTPUT_FORMATS:
+                            formats[style] = format_ymd(yr, p2, p1, style)
+                    except ValueError:
+                        pass
+                    try:
+                        from datetime import date as _dt
+                        d_mf = _dt(yr, p1, p2)
+                        monthfirst_prev = format_ymd(yr, p1, p2, "DD Mon YYYY")
+                        for style in DATE_OUTPUT_FORMATS:
+                            alt_formats[style] = format_ymd(yr, p1, p2, style)
+                    except ValueError:
+                        pass
 
-        dt_df = None
-        dt_mf = None
-        try:
-            dt_df = pd.to_datetime(s, dayfirst=True, format="mixed")
-        except Exception:
-            pass
-        try:
-            dt_mf = pd.to_datetime(s, dayfirst=False, format="mixed")
-        except Exception:
-            pass
+            items.append({
+                "raw": rv,
+                "count": int(cnt),
+                "ambiguous": amb,
+                "parsed": st == 1,
+                "formats": formats,
+                "alt_formats": alt_formats,
+                "dayfirst_preview": dayfirst_prev,
+                "monthfirst_preview": monthfirst_prev,
+            })
 
-        ambiguous = False
-        if has_month_name or year_first:
-            ambiguous = False
-            chosen_dt = dt_df or dt_mf
-        elif dt_df is not None and dt_mf is not None:
-            if dt_df != dt_mf:
-                ambiguous = True
-            chosen_dt = dt_df  # default to dayfirst as standard
-        else:
-            chosen_dt = dt_df or dt_mf
+        summary["date_items"] = items
+        summary["distinct_values"] = counts
+        summary["default_map"] = default_map
+    else:
+        summary["distinct_values"] = {}
+        summary["default_map"] = {}
 
-        formats = {}
-        alt_formats = {}
-        if chosen_dt is not None and not pd.isna(chosen_dt):
-            for style in DATE_STYLES:
-                formats[style] = _format_timestamp(chosen_dt, style)
-        if ambiguous and dt_mf is not None and not pd.isna(dt_mf):
-            for style in DATE_STYLES:
-                alt_formats[style] = _format_timestamp(dt_mf, style)
-
-        items.append({
-            "raw": str(raw_val),
-            "count": int(count),
-            "ambiguous": ambiguous,
-            "parsed": chosen_dt is not None,
-            "formats": formats,
-            "alt_formats": alt_formats,
-            "dayfirst_preview": _format_timestamp(dt_df, "DD Mon YYYY") if dt_df is not None else None,
-            "monthfirst_preview": _format_timestamp(dt_mf, "DD Mon YYYY") if dt_mf is not None else None,
-        })
-
-    # Sort items by occurrence count descending
-    items.sort(key=lambda x: x["count"], reverse=True)
-
-    default_style = "YYYY-MM-DD"
-    default_map = {}
-    for item in items:
-        # Ambiguous values are excluded from default auto-apply unless user confirms
-        if not item["ambiguous"] and item["formats"].get(default_style):
-            target = item["formats"][default_style]
-            if target != item["raw"]:
-                default_map[item["raw"]] = target
-
-    return {
-        "column": col_name,
-        "distinct_values": distinct_values,
-        "date_items": items,
-        "styles": DATE_STYLES,
-        "default_map": default_map,
-        "default_style": default_style,
-    }
+    return summary
 
 
 # ---------------------------------------------------------------------------
@@ -746,20 +734,18 @@ def _validate_and_enrich(
     if operation == "standardize_date_format":
         cached = date_cache.get(column) if date_cache else None
         if cached is None and column in df.columns:
-            cached = _analyze_date_column(df[column], column)
+            cached = _analyze_date_column(df[column], column, include_items=False)
             if date_cache is not None:
                 date_cache[column] = cached
 
-        if not cached or not cached.get("date_items"):
+        if not cached or (not cached.get("format_groups") and cached.get("needs_attention_count", 0) == 0):
             logger.warning("standardize_date_format for %r: no date items found -- skipping", column)
             return None
 
         params["column"] = column
-        params["target_format"] = params.get("target_format") or cached["default_style"]
-        params["value_map"] = params.get("value_map") or cached["default_map"]
-        params["date_items"] = cached["date_items"]
-        params["distinct_values"] = cached["distinct_values"]
-        params["styles"] = cached["styles"]
+        params["output_format"] = params.get("output_format") or params.get("target_format") or cached.get("default_style", "YYYY-MM-DD")
+        params["target_format"] = params["output_format"]
+        params["styles"] = cached.get("styles", DATE_STYLES)
 
     elif operation == "standardize_category":
         # Never standardize date columns as categories
@@ -899,11 +885,14 @@ def _build_guaranteed_column_response(
 
     dataset_issues: list[dict[str, Any]] = []
 
-    # 2. Attach date analysis to date columns
+    # 2. Attach date analysis summary to date columns (never return valid rows over HTTP)
     for col_name, date_data in date_cache.items():
-        if col_name in column_entries and date_data.get("date_items"):
+        if col_name in column_entries and date_data and (
+            date_data.get("format_groups") or date_data.get("needs_attention_count", 0) > 0
+        ):
+            summary_only = {k: v for k, v in date_data.items() if k not in ("date_items", "distinct_values", "default_map")}
             entry = column_entries[col_name]
-            entry["date_analysis"] = date_data
+            entry["date_analysis"] = summary_only
             entry["card_type"] = "date"
             entry["status"] = "has_issues"
             entry["issues"].append({
@@ -911,16 +900,14 @@ def _build_guaranteed_column_response(
                 "action": "standardize_date_format",
                 "params": {
                     "column": col_name,
-                    "target_format": date_data.get("default_style", "YYYY-MM-DD"),
-                    "default_target_format": date_data.get("default_style", "YYYY-MM-DD"),
-                    "value_map": date_data.get("default_map", {}),
-                    "date_items": date_data.get("date_items", []),
-                    "distinct_values": date_data.get("distinct_values", {}),
-                    "styles": date_data.get("styles", {}),
+                    "output_format": summary_only.get("default_style", "YYYY-MM-DD"),
+                    "target_format": summary_only.get("default_style", "YYYY-MM-DD"),
+                    "default_target_format": summary_only.get("default_style", "YYYY-MM-DD"),
+                    "styles": summary_only.get("styles", DATE_STYLES),
                 },
                 "description": f"Standardize date format in '{col_name}'",
                 "severity": "medium",
-                "ai_reason": "Inconsistent date representations detected across distinct values.",
+                "ai_reason": "Bulk date standardization & errored-value attention summary.",
                 "recommended": True,
             })
 
@@ -1037,7 +1024,7 @@ def _generate_rule_based_pipeline(
             continue
         if col_name in df.columns:
             if _is_datetime_column(df[col_name], col_meta):
-                date_cache[col_name] = _analyze_date_column(df[col_name], col_name)
+                date_cache[col_name] = _analyze_date_column(df[col_name], col_name, include_items=False)
 
     for s in raw_rule_sug:
         if s.get("action") == "standardize_category":
@@ -1116,12 +1103,13 @@ def generate_ai_suggestions(
             is_name_or_id = inferred in ("name", "id", "identifier") or any(k in col_lower for k in ("name", "_id", "record_id"))
 
             if _is_datetime_column(df[col_name], col_meta):
-                date_data = _analyze_date_column(df[col_name], col_name)
+                date_data = _analyze_date_column(df[col_name], col_name, include_items=False)
                 date_cache[col_name] = date_data
                 logger.info(
-                    "Phase-0 date analysis for %r: %d distinct values",
+                    "Phase-0 date analysis for %r: %d needs_attention, %d valid",
                     col_name,
-                    len(date_data.get("date_items", [])),
+                    date_data.get("needs_attention_count", 0),
+                    date_data.get("valid", 0),
                 )
             elif not is_phone and not is_email and not is_name_or_id and inferred in _CATEGORICAL_INFERRED_TYPES:
                 mapping, rec, warn, extra = _fill_standardize_mapping_ai(

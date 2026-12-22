@@ -8,11 +8,13 @@ and executes pipeline steps sequentially on a pandas DataFrame.
 from __future__ import annotations
 
 import difflib
+import math
 import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 
@@ -300,6 +302,13 @@ def parse_explicit_date(val: Any, date_order: str = "DMY") -> tuple[str | None, 
     """
     if val is None or pd.isna(val):
         return None, "missing", False
+    if isinstance(val, (pd.Timestamp, datetime)):
+        parsed_dt = val.to_pydatetime() if hasattr(val, "to_pydatetime") else val
+        current_year = datetime.now().year
+        out_str = parsed_dt.strftime("%Y-%m-%d")
+        if parsed_dt.year < 1900 or parsed_dt.year > current_year + 5:
+            return out_str, "suspect", (out_str != str(val))
+        return out_str, "valid", (out_str != str(val))
     s = normalize_whitespace_string(str(val))
     if not s:
         return None, "missing", False
@@ -1045,6 +1054,133 @@ def _find_id_column(df: pd.DataFrame) -> str | None:
     return None
 
 
+_STRICT_NUM_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$")
+
+
+def _is_null_scalar(val: Any) -> bool:
+    if val is None or val is pd.NA or val is pd.NaT:
+        return True
+    if isinstance(val, (float, np.floating)):
+        return math.isnan(float(val))
+    try:
+        res = pd.isna(val)
+        return bool(res) if isinstance(res, (bool, np.bool_)) else False
+    except Exception:
+        return False
+
+
+def _parse_override_numeric(val: Any) -> tuple[float | int | None, bool]:
+    """Parse strict numeric or English number-word override values without stripping arbitrary text."""
+    if _is_null_scalar(val):
+        return None, True
+    if isinstance(val, bool):
+        return None, False
+    if isinstance(val, (int, np.integer)):
+        return int(val), False
+    if isinstance(val, (float, np.floating)):
+        return float(val), False
+    if isinstance(val, str):
+        s = normalize_whitespace_string(val)
+        if not s or s.lower() in MISSING_TOKENS:
+            return None, True
+        if _STRICT_NUM_RE.match(s):
+            return float(s), False
+        word_num = words_to_number(s)
+        if word_num is not None:
+            return word_num, False
+    return None, False
+
+
+def _safe_fillna_series(series: pd.Series, fill_val: Any) -> pd.Series:
+    """Fill missing values safely without raising pandas dtype TypeError."""
+    if _is_null_scalar(fill_val):
+        return series
+    dtype = series.dtype
+    if pd.api.types.is_integer_dtype(dtype):
+        parsed, _ = _parse_override_numeric(fill_val)
+        if parsed is not None:
+            f = float(parsed)
+            if math.isfinite(f) and f.is_integer():
+                return series.fillna(int(f))
+            if math.isfinite(f):
+                target_dtype = "Float64" if str(dtype) == "Int64" else float
+                return series.astype(target_dtype).fillna(f)
+        return series.astype(object).fillna(fill_val)
+    if pd.api.types.is_float_dtype(dtype):
+        parsed, _ = _parse_override_numeric(fill_val)
+        if parsed is not None:
+            return series.fillna(float(parsed))
+        return series.astype(object).fillna(fill_val)
+    if pd.api.types.is_datetime64_any_dtype(dtype) and not isinstance(fill_val, (pd.Timestamp, datetime)):
+        return series.astype(object).fillna(fill_val)
+    if isinstance(dtype, pd.CategoricalDtype):
+        return series.astype(object).fillna(fill_val)
+    return series.fillna(fill_val)
+
+
+def _safe_assign_column_values(
+    df: pd.DataFrame,
+    col: str,
+    new_val: Any,
+    row_idx: Any = None,
+    mask: pd.Series | None = None,
+) -> None:
+    """Safely assign scalar/override value into df[col] by index or boolean mask, promoting dtype if required."""
+    dtype = df[col].dtype
+    parsed_num, is_missing = _parse_override_numeric(new_val)
+    assign_val: Any = new_val
+
+    if pd.api.types.is_integer_dtype(dtype):
+        if is_missing:
+            if str(dtype) != "Int64":
+                df[col] = df[col].astype("Int64")
+            assign_val = pd.NA
+        elif parsed_num is not None:
+            f = float(parsed_num)
+            if math.isfinite(f) and f.is_integer():
+                assign_val = int(f)
+            elif math.isfinite(f):
+                df[col] = df[col].astype("Float64" if str(dtype) == "Int64" else float)
+                assign_val = f
+            else:
+                df[col] = df[col].astype(object)
+                assign_val = new_val
+        else:
+            df[col] = df[col].astype(object)
+            assign_val = new_val
+    elif pd.api.types.is_float_dtype(dtype):
+        if is_missing:
+            assign_val = pd.NA if str(dtype) == "Float64" else np.nan
+        elif parsed_num is not None:
+            assign_val = float(parsed_num)
+        else:
+            df[col] = df[col].astype(object)
+            assign_val = new_val
+    elif pd.api.types.is_bool_dtype(dtype):
+        if is_missing:
+            df[col] = df[col].astype(object)
+            assign_val = None
+        elif not isinstance(new_val, (bool, np.bool_)):
+            df[col] = df[col].astype(object)
+            assign_val = new_val
+    elif pd.api.types.is_datetime64_any_dtype(dtype):
+        if is_missing:
+            assign_val = pd.NaT
+        else:
+            df[col] = df[col].astype(object)
+            assign_val = new_val
+    elif isinstance(dtype, (pd.StringDtype, pd.CategoricalDtype)):
+        df[col] = df[col].astype(object)
+        assign_val = None if _is_null_scalar(new_val) else new_val
+    elif _is_null_scalar(new_val):
+        assign_val = None
+
+    if row_idx is not None:
+        df.at[row_idx, col] = assign_val
+    elif mask is not None and mask.any():
+        df.loc[mask, col] = assign_val
+
+
 def apply_pipeline(
     df: pd.DataFrame, steps: list[Any]
 ) -> tuple[pd.DataFrame, list[dict[str, Any]]]:
@@ -1052,10 +1188,13 @@ def apply_pipeline(
     Also attaches cell-level audit entries to cleaned_df.attrs['cleaning_log'].
     """
     cleaned_df = df.copy()
+    original_index = set(df.index)
     original_cols = set(df.columns)
     log: list[dict[str, Any]] = []
     cell_log: list[dict[str, Any]] = []
     col_date_orders: dict[str, str] = {}
+    handled_date_cols: set[str] = set()
+    date_preview_stats: dict[str, dict[str, Any]] = {}
     id_col = _find_id_column(cleaned_df)
 
     def _row_id_for(idx: Any) -> str:
@@ -1123,28 +1262,42 @@ def apply_pipeline(
             if col and col in cleaned_df.columns:
                 if strategy == "median":
                     num = pd.to_numeric(cleaned_df[col], errors="coerce")
+                    num = num.mask(~np.isfinite(num.astype(float)), np.nan)
                     fill_val = num.median() if not num.dropna().empty else 0
-                    cleaned_df[col] = cleaned_df[col].fillna(fill_val)
+                    cleaned_df[col] = _safe_fillna_series(cleaned_df[col], fill_val)
                 elif strategy == "mean":
                     num = pd.to_numeric(cleaned_df[col], errors="coerce")
+                    num = num.mask(~np.isfinite(num.astype(float)), np.nan)
                     fill_val = num.mean() if not num.dropna().empty else 0
-                    cleaned_df[col] = cleaned_df[col].fillna(fill_val)
+                    cleaned_df[col] = _safe_fillna_series(cleaned_df[col], fill_val)
                 elif strategy == "mode":
-                    mode_res = cleaned_df[col].mode()
-                    fill_val = mode_res.iloc[0] if not mode_res.empty else "Unknown"
-                    cleaned_df[col] = cleaned_df[col].fillna(fill_val)
+                    non_na_vals = cleaned_df[col].dropna()
+                    if non_na_vals.empty:
+                        fill_val = "Unknown"
+                    else:
+                        try:
+                            mode_res = non_na_vals.mode()
+                            fill_val = mode_res.iloc[0] if not mode_res.empty else "Unknown"
+                        except TypeError:
+                            # Mixed incomparable types in object column (e.g. Timestamp + str)
+                            counts = non_na_vals.astype(str).value_counts()
+                            fill_val = counts.index[0] if not counts.empty else "Unknown"
+                    cleaned_df[col] = _safe_fillna_series(cleaned_df[col], fill_val)
                 else:
                     fill_val = params.get("value", "Unknown")
-                    cleaned_df[col] = cleaned_df[col].fillna(fill_val)
+                    cleaned_df[col] = _safe_fillna_series(cleaned_df[col], fill_val)
         elif action == "trim_whitespace":
             col = params.get("column")
             if col and col in cleaned_df.columns:
                 non_null_mask = cleaned_df[col].notna()
-                cleaned_df.loc[non_null_mask, col] = (
-                    cleaned_df.loc[non_null_mask, col]
-                    .astype(str)
-                    .apply(normalize_whitespace_string)
-                )
+                if non_null_mask.any():
+                    if not pd.api.types.is_object_dtype(cleaned_df[col].dtype):
+                        cleaned_df[col] = cleaned_df[col].astype(object)
+                    cleaned_df.loc[non_null_mask, col] = (
+                        cleaned_df.loc[non_null_mask, col]
+                        .astype(str)
+                        .apply(normalize_whitespace_string)
+                    )
         elif action == "flag_missing":
             col = params.get("column")
             if col and col in cleaned_df.columns:
@@ -1154,6 +1307,8 @@ def apply_pipeline(
                 if invalid_col in cleaned_df.columns:
                     missing_mask = missing_mask & (~cleaned_df[invalid_col].fillna(False).astype(bool))
                 if missing_mask.any():
+                    if str(cleaned_df[col].dtype) != "Int64" and pd.api.types.is_integer_dtype(cleaned_df[col].dtype):
+                        cleaned_df[col] = cleaned_df[col].astype("Int64")
                     cleaned_df.loc[missing_mask, col] = None
                     cleaned_df[f"{col}_flag_missing"] = missing_mask
         elif action == "normalize_case":
@@ -1161,19 +1316,22 @@ def apply_pipeline(
             case = params.get("case", "title")
             if col and col in cleaned_df.columns:
                 non_null_mask = cleaned_df[col].notna()
-                # When a style is applied, also strip leading/trailing whitespace and collapse internal double-spaces
-                trimmed = (
-                    cleaned_df.loc[non_null_mask, col]
-                    .astype(str)
-                    .str.strip()
-                    .str.replace(r"\s+", " ", regex=True)
-                )
-                if case == "title":
-                    cleaned_df.loc[non_null_mask, col] = trimmed.str.title()
-                elif case == "lower":
-                    cleaned_df.loc[non_null_mask, col] = trimmed.str.lower()
-                elif case == "upper":
-                    cleaned_df.loc[non_null_mask, col] = trimmed.str.upper()
+                if non_null_mask.any():
+                    if not pd.api.types.is_object_dtype(cleaned_df[col].dtype):
+                        cleaned_df[col] = cleaned_df[col].astype(object)
+                    # When a style is applied, also strip leading/trailing whitespace and collapse internal double-spaces
+                    trimmed = (
+                        cleaned_df.loc[non_null_mask, col]
+                        .astype(str)
+                        .str.strip()
+                        .str.replace(r"\s+", " ", regex=True)
+                    )
+                    if case == "title":
+                        cleaned_df.loc[non_null_mask, col] = trimmed.str.title()
+                    elif case == "lower":
+                        cleaned_df.loc[non_null_mask, col] = trimmed.str.lower()
+                    elif case == "upper":
+                        cleaned_df.loc[non_null_mask, col] = trimmed.str.upper()
         elif action == "standardize_category":
             col = params.get("column")
             mapping = params.get("mapping", {})
@@ -1211,11 +1369,74 @@ def apply_pipeline(
                 if lookup:
                     cleaned_df[col] = cleaned_df[col].replace(lookup)
         elif action == "standardize_date_format":
+            from app.date_engine import DEFAULT_DATE_OUTPUT_FORMAT, is_date_column_fast, transform_date_series
+
             col = params.get("column")
             value_map = params.get("value_map") or {}
-            if col and col in cleaned_df.columns and value_map:
+            has_bulk_params = (
+                "output_format" in params
+                or "ambiguity_choices" in params
+                or "overrides" in params
+                or "resolve_remaining_blank" in params
+                or "apply_to_all_date_columns" in params
+                or not value_map
+            )
+            if has_bulk_params and col and col in cleaned_df.columns:
+                output_format = params.get("output_format") or params.get("target_format") or DEFAULT_DATE_OUTPUT_FORMAT
+                ambiguity_choices = params.get("ambiguity_choices") or {}
+                overrides = params.get("overrides") or {}
+                resolve_remaining_blank = bool(params.get("resolve_remaining_blank"))
+                apply_to_all = bool(params.get("apply_to_all_date_columns"))
+
+                explicit_date_cols = set()
+                for st in steps:
+                    st_act = st.action if hasattr(st, "action") else st.get("action")
+                    st_prm = (st.params if hasattr(st, "params") else st.get("params")) or {}
+                    if st_act == "standardize_date_format" and st_prm.get("column"):
+                        explicit_date_cols.add(st_prm["column"])
+
+                target_cols = [col]
+                if apply_to_all:
+                    for c_other in cleaned_df.columns:
+                        if (
+                            c_other != col
+                            and c_other not in handled_date_cols
+                            and c_other not in explicit_date_cols
+                            and "_flag_" not in c_other
+                            and not c_other.endswith("_outlier")
+                            and is_date_column_fast(cleaned_df[c_other], c_other)
+                        ):
+                            target_cols.append(c_other)
+
+                for tcol in target_cols:
+                    tx = transform_date_series(
+                        cleaned_df[tcol],
+                        tcol,
+                        output_format=output_format,
+                        ambiguity_choices=ambiguity_choices if tcol == col else {},
+                        overrides=overrides if tcol == col else {},
+                        resolve_remaining_blank=resolve_remaining_blank if tcol == col else False,
+                    )
+                    cleaned_df[tcol] = tx["series"]
+                    if tx["invalid_mask"].any():
+                        inv_col = f"{tcol}_flag_invalid"
+                        if inv_col in cleaned_df.columns:
+                            cleaned_df[inv_col] = cleaned_df[inv_col].fillna(False).astype(bool) | tx["invalid_mask"]
+                        else:
+                            cleaned_df[inv_col] = tx["invalid_mask"]
+                    if tx["ambiguous_mask"].any():
+                        amb_col = f"{tcol}_flag_ambiguous"
+                        if amb_col in cleaned_df.columns:
+                            cleaned_df[amb_col] = cleaned_df[amb_col].fillna(False).astype(bool) | tx["ambiguous_mask"]
+                        else:
+                            cleaned_df[amb_col] = tx["ambiguous_mask"]
+                    handled_date_cols.add(tcol)
+                    date_preview_stats[tcol] = {"counts": tx["counts"], "samples": tx["samples"]}
+            elif col and col in cleaned_df.columns and value_map:
                 if col not in col_date_orders:
                     col_date_orders[col] = analyze_column_date_order(cleaned_df[col])
+                if pd.api.types.is_datetime64_any_dtype(cleaned_df[col].dtype):
+                    cleaned_df[col] = cleaned_df[col].astype(object)
                 cleaned_df[col] = cleaned_df[col].replace(value_map)
                 resilient_map = {}
                 for k, v in value_map.items():
@@ -1233,6 +1454,7 @@ def apply_pipeline(
                 if not is_phone and not is_id:
                     cleaned_series = cleaned_df[col].apply(clean_numeric_value)
                     num = pd.to_numeric(cleaned_series, errors="coerce")
+                    num = num.mask(~np.isfinite(num.astype(float)), np.nan)
                     non_null = num.dropna()
                     if not non_null.empty and (non_null % 1 == 0).all():
                         cleaned_df[col] = num.astype("Int64")
@@ -1330,7 +1552,7 @@ def apply_pipeline(
                     parsed = clean_numeric_value(val)
                     try:
                         num = float(parsed)
-                        if pd.isna(num):
+                        if pd.isna(num) or not math.isfinite(num):
                             raise ValueError
                     except (ValueError, TypeError):
                         new_vals.append(None)
@@ -1369,7 +1591,7 @@ def apply_pipeline(
                     parsed = clean_numeric_value(val)
                     try:
                         num = float(parsed)
-                        if pd.isna(num):
+                        if pd.isna(num) or not math.isfinite(num):
                             raise ValueError
                     except (ValueError, TypeError):
                         new_vals.append(None)
@@ -1418,7 +1640,7 @@ def apply_pipeline(
                         continue
                     try:
                         num = float(s_raw)
-                        if pd.isna(num):
+                        if pd.isna(num) or not math.isfinite(num):
                             raise ValueError
                     except (ValueError, TypeError):
                         new_vals.append(None)
@@ -1432,10 +1654,12 @@ def apply_pipeline(
                 cleaned_df[col] = pd.to_numeric(pd.Series(new_vals, index=cleaned_df.index), errors="coerce")
                 if invalid_mask.any():
                     cleaned_df[f"{col}_flag_invalid"] = invalid_mask
-        elif action == "flag_invalid_date":
+        elif action in ("flag_invalid_date", "flag_invalid_dob"):
             col = params.get("column")
-            if col and col in cleaned_df.columns:
+            if col and col in cleaned_df.columns and col not in handled_date_cols:
                 date_order = params.get("date_order") or col_date_orders.get(col) or analyze_column_date_order(cleaned_df[col])
+                if pd.api.types.is_datetime64_any_dtype(cleaned_df[col].dtype):
+                    cleaned_df[col] = cleaned_df[col].astype(object)
                 invalid_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
                 ambig_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
                 suspect_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
@@ -1478,7 +1702,7 @@ def apply_pipeline(
                     parsed = clean_numeric_value(val)
                     try:
                         num = float(parsed)
-                        if pd.isna(num):
+                        if pd.isna(num) or not math.isfinite(num):
                             raise ValueError
                     except (ValueError, TypeError):
                         new_vals.append(None)
@@ -1593,26 +1817,37 @@ def apply_pipeline(
             if col and col in cleaned_df.columns:
                 cleaned_series = cleaned_df[col].apply(clean_numeric_value)
                 num = pd.to_numeric(cleaned_series, errors="coerce")
-                cleaned_df.loc[num < 0, col] = None
+                neg_mask = (num < 0).fillna(False)
+                if neg_mask.any():
+                    if str(cleaned_df[col].dtype) != "Int64" and pd.api.types.is_integer_dtype(cleaned_df[col].dtype):
+                        cleaned_df[col] = cleaned_df[col].astype("Int64")
+                    cleaned_df.loc[neg_mask, col] = None
         elif action == "manual_value_override":
             # Phase 6: Direct cell value overrides by row index or matching raw value
             col = params.get("column")
             overrides = params.get("overrides", {})
             if col and col in cleaned_df.columns and overrides:
                 for key, new_val in overrides.items():
-                    set_by_idx = False
+                    if key in cleaned_df.index:
+                        _safe_assign_column_values(cleaned_df, col, new_val, row_idx=key)
+                        continue
+
                     try:
                         idx = int(key)
-                        if idx in cleaned_df.index:
-                            cleaned_df.at[idx, col] = new_val
-                            set_by_idx = True
                     except (ValueError, TypeError):
-                        set_by_idx = False
+                        idx = None
 
-                    if not set_by_idx:
-                        mask = cleaned_df[col].astype(str) == str(key)
-                        if mask.any():
-                            cleaned_df.loc[mask, col] = new_val
+                    if idx is not None:
+                        if idx in cleaned_df.index:
+                            _safe_assign_column_values(cleaned_df, col, new_val, row_idx=idx)
+                            continue
+                        if idx in original_index:
+                            # Row existed in original dataset (e.g. removed by drop_duplicates); never match cell values.
+                            continue
+
+                    mask = cleaned_df[col].astype(str) == str(key)
+                    if mask.any():
+                        _safe_assign_column_values(cleaned_df, col, new_val, mask=mask)
         elif action == "remove_outliers":
             # Non-destructive: add a boolean flag column instead of deleting rows.
             col = params.get("column")
@@ -1644,10 +1879,15 @@ def apply_pipeline(
             same_str = before_col_series.astype(str) == after_col_series.astype(str)
             changed_mask = ~(both_na | same_str)
             if changed_mask.any():
-                for idx in cleaned_df.index[changed_mask]:
-                    old_v = before_col_series.loc[idx]
-                    new_v = after_col_series.loc[idx]
-                    # Skip numeric-representation-only diffs (e.g. 25.0 -> 25 when casting Int64)
+                chg_pos = np.flatnonzero(changed_mask.to_numpy())
+                old_arr = before_col_series.iloc[chg_pos].tolist()
+                new_arr = after_col_series.iloc[chg_pos].tolist()
+                idx_vals = cleaned_df.index[chg_pos].tolist()
+                if id_col and id_col in cleaned_df.columns:
+                    raw_ids = cleaned_df[id_col].iloc[chg_pos].tolist()
+                else:
+                    raw_ids = [None] * len(chg_pos)
+                for idx, old_v, new_v, rid_raw in zip(idx_vals, old_arr, new_arr, raw_ids):
                     if pd.notna(old_v) and pd.notna(new_v):
                         try:
                             if isinstance(old_v, (int, float)) and isinstance(new_v, (int, float)) and float(old_v) == float(new_v):
@@ -1657,8 +1897,9 @@ def apply_pipeline(
                     rule_label = action
                     if pd.notna(old_v) and isinstance(old_v, str) and words_to_number(old_v.strip()) is not None:
                         rule_label = "number_word_to_int"
+                    rid = str(rid_raw).strip() if (rid_raw is not None and not pd.isna(rid_raw) and str(rid_raw).strip()) else str(idx)
                     cell_log.append({
-                        "row_id": _row_id_for(idx),
+                        "row_id": rid,
                         "column": target_col,
                         "old": "" if pd.isna(old_v) else str(old_v),
                         "new": "" if pd.isna(new_v) else str(new_v),
@@ -1689,4 +1930,5 @@ def apply_pipeline(
                 pass
 
     cleaned_df.attrs["cleaning_log"] = cell_log
+    cleaned_df.attrs["date_preview_stats"] = date_preview_stats
     return cleaned_df, log

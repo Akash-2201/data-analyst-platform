@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import os
+from datetime import date, datetime
 from pathlib import Path
 import uuid
 from typing import Any
@@ -20,6 +22,7 @@ from google import genai
 import numpy as np
 import pandas as pd
 from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
+from fastapi.responses import JSONResponse
 
 from app.auth import AuthenticatedUser, get_current_user
 from fastapi.middleware.cors import CORSMiddleware
@@ -29,6 +32,7 @@ from sqlalchemy.orm import Session
 from app.ai_suggestions import generate_ai_suggestions, ALLOWED_OPERATIONS
 from app.gemini_config import GEMINI_MODELS_TO_TRY
 from app.cleaning import apply_pipeline, cleaning_log_to_csv_bytes
+from app.date_engine import analyze_date_series_summary, is_date_column_fast, transform_date_series
 from app.database import Base, engine, get_db
 from app.models import Dataset, PipelineStep
 from app.profiling import profile_dataframe
@@ -46,7 +50,7 @@ app = FastAPI(title="Datalyst API", version="0.1.0")
 # Defaults to both common Vite dev ports so a port shift doesn't silently break the app.
 _allowed_origins = os.environ.get(
     "ALLOWED_ORIGINS",
-    "http://localhost:5173,http://localhost:5174",
+    "http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174",
 ).split(",")
 
 app.add_middleware(
@@ -59,6 +63,52 @@ app.add_middleware(
 
 # In-memory dataset store, keyed by dataset_id. Fine for a single-user local MVP.
 DATASETS: dict[str, pd.DataFrame] = {}
+
+
+def _to_json_safe(obj: Any) -> Any:
+    """Convert pandas/numpy/NaN/Inf/Timestamp values to strict JSON-safe primitives."""
+    if obj is None or obj is pd.NA or obj is pd.NaT:
+        return None
+    if isinstance(obj, bool):
+        return obj
+    if isinstance(obj, np.bool_):
+        return bool(obj)
+    if isinstance(obj, (int, np.integer)):
+        return int(obj)
+    if isinstance(obj, (float, np.floating)):
+        val = float(obj)
+        return None if (math.isnan(val) or math.isinf(val)) else val
+    if isinstance(obj, (pd.Timestamp, datetime, date)):
+        try:
+            if pd.isna(obj):
+                return None
+        except Exception:
+            pass
+        return obj.isoformat()
+    if isinstance(obj, pd.Timedelta):
+        return str(obj)
+    if isinstance(obj, dict):
+        safe_dict: dict[str, Any] = {}
+        for k, v in obj.items():
+            safe_k = _to_json_safe(k)
+            key_str = "null" if safe_k is None else str(safe_k)
+            safe_dict[key_str] = _to_json_safe(v)
+        return safe_dict
+    if isinstance(obj, (list, tuple, set)):
+        return [_to_json_safe(v) for v in obj]
+    if isinstance(obj, (np.ndarray, pd.Index, pd.Series)):
+        return [_to_json_safe(v) for v in obj.tolist()]
+    try:
+        if pd.isna(obj):
+            return None
+    except Exception:
+        pass
+    if hasattr(obj, "item"):
+        try:
+            return _to_json_safe(obj.item())
+        except Exception:
+            return str(obj)
+    return obj
 
 
 def _verify_ownership(dataset: "Dataset", user: AuthenticatedUser) -> None:
@@ -185,20 +235,92 @@ def get_profile(dataset_id: str, db: Session = Depends(get_db), user: Authentica
 
 
 @app.get("/datasets/{dataset_id}/suggestions")
-def get_suggestions(dataset_id: str, db: Session = Depends(get_db), user: AuthenticatedUser = Depends(get_current_user)) -> dict[str, Any]:
-    df = DATASETS.get(dataset_id)
-    if df is None:
-        profile = get_profile(dataset_id, db, user)
-        dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-        storage = get_storage()
-        raw_bytes = storage.load(dataset.raw_storage_path)
-        df = _parse_dataframe(dataset.filename, raw_bytes)
-        DATASETS[dataset_id] = df
-    else:
-        profile = profile_dataframe(df)
+def get_suggestions(dataset_id: str, db: Session = Depends(get_db), user: AuthenticatedUser = Depends(get_current_user)) -> JSONResponse:
+    try:
+        df = DATASETS.get(dataset_id)
+        if df is None:
+            profile = get_profile(dataset_id, db, user)
+            dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+            storage = get_storage()
+            raw_bytes = storage.load(dataset.raw_storage_path)
+            df = _parse_dataframe(dataset.filename, raw_bytes)
+            DATASETS[dataset_id] = df
+        else:
+            profile = profile_dataframe(df)
 
-    result = generate_ai_suggestions(df, profile)
-    return result
+        result = generate_ai_suggestions(df, profile)
+        return JSONResponse(content=_to_json_safe(result))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Suggestions generation failed for dataset %s", dataset_id)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Suggestions failed ({type(exc).__name__}): {exc}",
+        ) from exc
+
+
+@app.get("/datasets/{dataset_id}/columns/{column}/date-analysis")
+def get_date_column_analysis(
+    dataset_id: str,
+    column: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    q: str = Query(""),
+    reason: str = Query(""),
+    output_format: str = Query("YYYY-MM-DD"),
+    ambiguity_choices: str = Query(""),
+    db: Session = Depends(get_db),
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> JSONResponse:
+    """Return summary counts, format groups, ambiguity info, and grouped/paginated Needs-attention items."""
+    try:
+        df = DATASETS.get(dataset_id)
+        if df is None:
+            dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+            if not dataset:
+                raise HTTPException(status_code=404, detail="Dataset not found.")
+            _verify_ownership(dataset, user)
+            storage = get_storage()
+            try:
+                raw_bytes = storage.load(dataset.raw_storage_path)
+                df = _parse_dataframe(dataset.filename, raw_bytes)
+                DATASETS[dataset_id] = df
+            except FileNotFoundError:
+                raise HTTPException(status_code=404, detail="Raw dataset file not found in storage.")
+
+        if column not in df.columns:
+            raise HTTPException(status_code=404, detail=f"Column '{column}' not found.")
+
+        parsed_choices: dict[str, str] = {}
+        if ambiguity_choices and ambiguity_choices.strip():
+            import json as _json
+            try:
+                cand = _json.loads(ambiguity_choices)
+                if isinstance(cand, dict):
+                    parsed_choices = {str(k): str(v) for k, v in cand.items()}
+            except Exception:
+                parsed_choices = {}
+
+        analysis = analyze_date_series_summary(
+            df[column],
+            column,
+            output_format=output_format,
+            ambiguity_choices=parsed_choices,
+            page=page,
+            page_size=page_size,
+            q=q,
+            reason_filter=reason,
+        )
+        return JSONResponse(content=_to_json_safe(analysis))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Date analysis failed for dataset %s column %s", dataset_id, column)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Date analysis failed ({type(exc).__name__}): {exc}",
+        ) from exc
 
 
 @app.get("/datasets/{dataset_id}/validation")
@@ -336,7 +458,7 @@ def get_pipeline(dataset_id: str, db: Session = Depends(get_db), user: Authentic
 def apply_cleaning_pipeline(
     dataset_id: str, db: Session = Depends(get_db),
     user: AuthenticatedUser = Depends(get_current_user),
-) -> dict[str, Any]:
+) -> JSONResponse:
     dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found.")
@@ -357,155 +479,220 @@ def apply_cleaning_pipeline(
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Raw dataset file not found in storage.")
 
-    df = _parse_dataframe(dataset.filename, raw_bytes)
-    cleaned_df, log = apply_pipeline(df, steps)
+    try:
+        df = _parse_dataframe(dataset.filename, raw_bytes)
+        cleaned_df, log = apply_pipeline(df, steps)
 
-    cleaned_profile = profile_dataframe(cleaned_df)
-    csv_bytes = cleaned_df.to_csv(index=False).encode("utf-8")
-    cleaned_path = storage.save(f"{dataset_id}_cleaned.csv", csv_bytes)
+        cleaned_profile = _to_json_safe(profile_dataframe(cleaned_df))
+        csv_bytes = cleaned_df.to_csv(index=False).encode("utf-8")
+        cleaned_path = storage.save(f"{dataset_id}_cleaned.csv", csv_bytes)
 
-    cell_log = cleaned_df.attrs.get("cleaning_log", [])
-    log_csv_bytes = cleaning_log_to_csv_bytes(cell_log)
-    storage.save(f"{dataset_id}_cleaning_log.csv", log_csv_bytes)
+        cell_log = cleaned_df.attrs.get("cleaning_log", [])
+        log_csv_bytes = cleaning_log_to_csv_bytes(cell_log)
+        storage.save(f"{dataset_id}_cleaning_log.csv", log_csv_bytes)
 
-    dataset.cleaned_storage_path = cleaned_path
-    dataset.cleaned_profile_json = cleaned_profile
-    db.commit()
+        dataset.cleaned_storage_path = cleaned_path
+        dataset.cleaned_profile_json = cleaned_profile
+        db.commit()
 
-    DATASETS[dataset_id] = cleaned_df
+        DATASETS[dataset_id] = cleaned_df
 
-    return {
-        "log": log,
-        "cleaned_profile": cleaned_profile,
-        "original_row_count": len(df),
-        "cleaned_row_count": len(cleaned_df),
-        "cleaning_log_count": len(cell_log),
-    }
+        payload = _to_json_safe({
+            "log": log,
+            "cleaned_profile": cleaned_profile,
+            "original_row_count": len(df),
+            "cleaned_row_count": len(cleaned_df),
+            "cleaning_log_count": len(cell_log),
+        })
+        return JSONResponse(content=payload)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Apply cleaning pipeline failed for dataset %s", dataset_id)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Apply failed ({type(exc).__name__}): {exc}",
+        ) from exc
 
 
 @app.post("/datasets/{dataset_id}/preview")
 def preview_cleaning_pipeline(
     dataset_id: str, steps: list[StepSchema] | dict[str, Any] = Body(...), db: Session = Depends(get_db),
     user: AuthenticatedUser = Depends(get_current_user),
-) -> dict[str, Any]:
+) -> JSONResponse:
     """Dry-run the given steps in memory (no save, no DB write).
 
     Returns per-column value-count before/after for every column touched by the
     operations, plus overall row-count change.  The frontend shows this to the
     user before they click "Confirm & Apply".
     """
-    # Load the dataframe (prefer in-memory, else reload from storage)
-    df = DATASETS.get(dataset_id)
-    if df is None:
-        dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-        if not dataset:
-            raise HTTPException(status_code=404, detail="Dataset not found.")
-        _verify_ownership(dataset, user)
-        storage = get_storage()
-        try:
-            raw_bytes = storage.load(dataset.raw_storage_path)
-            df = _parse_dataframe(dataset.filename, raw_bytes)
-        except FileNotFoundError:
-            raise HTTPException(status_code=404, detail="Raw dataset file not found in storage.")
+    try:
+        # Load the dataframe (prefer in-memory, else reload from storage)
+        df = DATASETS.get(dataset_id)
+        if df is None:
+            dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+            if not dataset:
+                raise HTTPException(status_code=404, detail="Dataset not found.")
+            _verify_ownership(dataset, user)
+            storage = get_storage()
+            try:
+                raw_bytes = storage.load(dataset.raw_storage_path)
+                df = _parse_dataframe(dataset.filename, raw_bytes)
+            except FileNotFoundError:
+                raise HTTPException(status_code=404, detail="Raw dataset file not found in storage.")
 
-    if isinstance(steps, dict):
-        raw_list = steps.get("suggestions") or steps.get("steps") or []
-        step_items = [StepSchema(**s) for s in raw_list]
-    else:
-        step_items = steps
-
-    if not step_items:
-        raise HTTPException(status_code=400, detail="No steps provided for preview.")
-
-    # Figure out which columns will be affected, for before-snapshot
-    affected_columns: set[str] = set()
-    for step in step_items:
-        col = (step.params or {}).get("column")
-        if col and col in df.columns:
-            affected_columns.add(col)
-
-    # Snapshot value counts BEFORE (for categorical/object columns) and row count
-    before_counts: dict[str, dict[str, int]] = {}
-    for col in affected_columns:
-        if df[col].dtype == object or str(df[col].dtype) == "object":
-            before_counts[col] = df[col].fillna("(missing)").value_counts().to_dict()
-            before_counts[col] = {str(k): int(v) for k, v in before_counts[col].items()}
-
-    original_row_count = len(df)
-
-    # Run the pipeline in memory (apply_pipeline returns a copy)
-    step_dicts = [
-        {"action": s.action, "params": s.params or {}, "description": s.description, "severity": s.severity}
-        for s in steps
-    ]
-    cleaned_df, log = apply_pipeline(df, step_dicts)
-    cleaned_row_count = len(cleaned_df)
-
-    # Snapshot value counts AFTER for the same columns (if still present)
-    column_diffs: list[dict[str, Any]] = []
-
-    # Rows-level change (always shown)
-    if cleaned_row_count != original_row_count:
-        column_diffs.append({
-            "column": "(row count)",
-            "before": {"rows": original_row_count},
-            "after": {"rows": cleaned_row_count},
-            "rows_removed": original_row_count - cleaned_row_count,
-            "summary": f"{original_row_count} → {cleaned_row_count} rows ({original_row_count - cleaned_row_count} removed)",
-        })
-
-    for col in sorted(affected_columns):
-        if col not in cleaned_df.columns:
-            # Column was dropped
-            before_vc = before_counts.get(col, {})
-            column_diffs.append({
-                "column": col,
-                "before": before_vc,
-                "after": {},
-                "note": "column dropped",
-                "summary": f"Column '{col}' dropped entirely",
-            })
-            continue
-
-        after_series = cleaned_df[col]
-        if after_series.dtype == object or str(after_series.dtype) == "object":
-            after_vc = after_series.fillna("(missing)").value_counts().to_dict()
-            after_vc = {str(k): int(v) for k, v in after_vc.items()}
+        if isinstance(steps, dict):
+            raw_list = steps.get("suggestions") or steps.get("steps") or []
+            step_items = [StepSchema(**s) for s in raw_list]
         else:
-            # Numeric column: show null count before/after instead of value counts
-            before_nulls = int(df[col].isna().sum()) if col in df.columns else 0
-            after_nulls = int(after_series.isna().sum())
-            after_vc = {"(null count)": after_nulls}
-            before_counts[col] = {"(null count)": before_nulls}
+            step_items = steps
 
-        before = before_counts.get(col, {})
-        if before != after_vc:  # only include columns that actually changed
-            # Build a human-readable summary of the change
-            before_distinct = len(before)
-            after_distinct = len(after_vc)
-            total_remapped = sum(
-                before.get(k, 0) for k in before if k not in after_vc
-            )
-            parts = []
-            if before_distinct != after_distinct:
-                parts.append(f"{before_distinct} distinct → {after_distinct} distinct values")
-            if total_remapped > 0:
-                parts.append(f"{total_remapped} rows remapped")
-            summary = "; ".join(parts) if parts else "values changed"
+        if not step_items:
+            raise HTTPException(status_code=400, detail="No steps provided for preview.")
 
+        # Figure out which columns will be affected, for before-snapshot
+        affected_columns: set[str] = set()
+        date_action_cols: set[str] = set()
+        apply_all_date_fmt: str | None = None
+        for step in step_items:
+            col = (step.params or {}).get("column")
+            if col and col in df.columns:
+                affected_columns.add(col)
+                if step.action in ("standardize_date_format", "flag_invalid_date", "flag_invalid_dob"):
+                    date_action_cols.add(col)
+                    if step.action == "standardize_date_format" and (step.params or {}).get("apply_to_all_date_columns"):
+                        apply_all_date_fmt = (step.params or {}).get("output_format") or (step.params or {}).get("target_format") or "YYYY-MM-DD"
+
+        # Snapshot value counts BEFORE (for non-date object columns only; never serialize all date rows)
+        before_counts: dict[str, dict[str, int]] = {}
+        for col in affected_columns:
+            if col in date_action_cols or is_date_column_fast(df[col], col):
+                date_action_cols.add(col)
+                continue
+            if df[col].dtype == object or str(df[col].dtype) == "object":
+                before_vc = df[col].fillna("(missing)").value_counts().to_dict()
+                before_counts[col] = {
+                    ("null" if _to_json_safe(k) is None else str(_to_json_safe(k))): int(v)
+                    for k, v in before_vc.items()
+                }
+
+        original_row_count = len(df)
+
+        # Run the pipeline in memory (apply_pipeline returns a copy)
+        step_dicts = [
+            {"action": s.action, "params": s.params or {}, "description": s.description, "severity": s.severity}
+            for s in step_items
+        ]
+        cleaned_df, log = apply_pipeline(df, step_dicts)
+        cleaned_row_count = len(cleaned_df)
+        date_stats_map: dict[str, Any] = cleaned_df.attrs.get("date_preview_stats") or {}
+        for dcol in date_stats_map:
+            affected_columns.add(dcol)
+            date_action_cols.add(dcol)
+
+        # Snapshot value counts AFTER for the same columns (if still present)
+        column_diffs: list[dict[str, Any]] = []
+
+        # Rows-level change (always shown)
+        if cleaned_row_count != original_row_count:
             column_diffs.append({
-                "column": col,
-                "before": before,
-                "after": after_vc,
-                "summary": summary,
+                "column": "(row count)",
+                "before": {"rows": original_row_count},
+                "after": {"rows": cleaned_row_count},
+                "rows_removed": original_row_count - cleaned_row_count,
+                "summary": f"{original_row_count} → {cleaned_row_count} rows ({original_row_count - cleaned_row_count} removed)",
             })
 
-    return {
-        "original_row_count": original_row_count,
-        "cleaned_row_count": cleaned_row_count,
-        "column_diffs": column_diffs,
-        "step_log": log,
-    }
+        for col in sorted(affected_columns):
+            if col not in cleaned_df.columns:
+                # Column was dropped
+                before_vc = before_counts.get(col, {})
+                column_diffs.append({
+                    "column": col,
+                    "before": before_vc,
+                    "after": {},
+                    "note": "column dropped",
+                    "summary": f"Column '{col}' dropped entirely",
+                })
+                continue
+
+            if col in date_action_cols:
+                ds = date_stats_map.get(col)
+                if ds is None:
+                    # Fallback summary for date column touched by flag_invalid_date/dob without standardize_date_format
+                    tx_fb = transform_date_series(df[col], col, output_format=apply_all_date_fmt or "YYYY-MM-DD")
+                    ds = {"counts": tx_fb["counts"], "samples": tx_fb["samples"]}
+                cnts = ds["counts"]
+                smps = ds["samples"][:10]
+                summary = (
+                    f"{cnts.get('converted', 0)} converted, "
+                    f"{cnts.get('fixed_by_override', 0)} overridden, "
+                    f"{cnts.get('blanked_flagged', 0)} blanked+flagged, "
+                    f"{cnts.get('kept', 0)} kept, "
+                    f"{cnts.get('missing', 0)} missing"
+                )
+                column_diffs.append({
+                    "column": col,
+                    "is_date_column": True,
+                    "before": {},
+                    "after": {},
+                    "date_summary": cnts,
+                    "date_samples": smps,
+                    "summary": summary,
+                })
+                continue
+
+            after_series = cleaned_df[col]
+            if after_series.dtype == object or str(after_series.dtype) == "object":
+                raw_after_vc = after_series.fillna("(missing)").value_counts().to_dict()
+                after_vc = {
+                    ("null" if _to_json_safe(k) is None else str(_to_json_safe(k))): int(v)
+                    for k, v in raw_after_vc.items()
+                }
+            else:
+                # Numeric column: show null count before/after instead of value counts
+                before_nulls = int(df[col].isna().sum()) if col in df.columns else 0
+                after_nulls = int(after_series.isna().sum())
+                after_vc = {"(null count)": after_nulls}
+                before_counts[col] = {"(null count)": before_nulls}
+
+            before = before_counts.get(col, {})
+            if before != after_vc:  # only include columns that actually changed
+                # Build a human-readable summary of the change
+                before_distinct = len(before)
+                after_distinct = len(after_vc)
+                total_remapped = sum(
+                    before.get(k, 0) for k in before if k not in after_vc
+                )
+                parts = []
+                if before_distinct != after_distinct:
+                    parts.append(f"{before_distinct} distinct → {after_distinct} distinct values")
+                if total_remapped > 0:
+                    parts.append(f"{total_remapped} rows remapped")
+                summary = "; ".join(parts) if parts else "values changed"
+
+                column_diffs.append({
+                    "column": col,
+                    "before": before,
+                    "after": after_vc,
+                    "summary": summary,
+                })
+
+        payload = _to_json_safe({
+            "original_row_count": original_row_count,
+            "cleaned_row_count": cleaned_row_count,
+            "column_diffs": column_diffs,
+            "step_log": log,
+        })
+        return JSONResponse(content=payload)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Preview cleaning pipeline failed for dataset %s", dataset_id)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Preview failed ({type(exc).__name__}): {exc}",
+        ) from exc
 
 
 @app.get("/datasets/{dataset_id}/download-cleaned")

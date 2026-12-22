@@ -12,6 +12,7 @@ and free to run on every upload.
 from __future__ import annotations
 
 import math
+from datetime import date, datetime
 from typing import Any
 
 from app.validation_rules import (
@@ -19,20 +20,37 @@ from app.validation_rules import (
     classify_missing_percentage,
 )
 
+import numpy as np
 import pandas as pd
 
 
 def _safe(value: Any) -> Any:
     """Convert numpy/pandas scalars into plain JSON-serializable Python types."""
-    if value is None:
+    if value is None or value is pd.NA or value is pd.NaT:
         return None
-    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
-        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, np.bool_):
+        return bool(value)
+    if isinstance(value, (pd.Timestamp, datetime, date)):
+        try:
+            if pd.isna(value):
+                return None
+        except Exception:
+            pass
+        return value.isoformat()
     if hasattr(value, "item"):
         try:
-            return value.item()
+            value = value.item()
         except Exception:
             return str(value)
+    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except Exception:
+        pass
     return value
 
 

@@ -664,73 +664,64 @@ DATE_FORMATS = [
 
 
 def _try_parse_date(s: str) -> date | None:
-    """Try to parse a date string with multiple formats."""
+    """Try to parse a date string using explicit date_engine patterns."""
+    from app.date_engine import parse_single_date
+
+    parsed, _ = parse_single_date(s, date_order="day_first")
+    if parsed is not None:
+        return parsed
     for fmt in DATE_FORMATS:
         try:
             return datetime.strptime(s.strip(), fmt).date()
         except (ValueError, TypeError):
             continue
-    # Fallback: pandas
-    try:
-        parsed = pd.to_datetime(s, format="mixed", dayfirst=True)
-        if pd.notna(parsed):
-            return parsed.date()
-    except Exception:
-        pass
     return None
 
 
-def validate_dob(series: pd.Series, col_name: str, config: dict | None = None) -> list[ValidationIssue]:
-    config = config or {}
-    max_age = config.get("max_age", 150)
+def _date_issues_from_engine(series: pd.Series, col_name: str) -> list[ValidationIssue]:
+    """Emit ValidationIssue objects ONLY for errored/ambiguous rows from shared date_engine."""
+    import numpy as np
+    from app.date_engine import _vectorized_evaluate_series
+
+    ev = _vectorized_evaluate_series(series, col_name)
+    bad_positions = np.flatnonzero(ev["status"] == 2)
     issues: list[ValidationIssue] = []
-    today = date.today()
+    if len(bad_positions) == 0:
+        return issues
 
-    for idx, val in series.items():
-        if val is None or (isinstance(val, float) and math.isnan(val)):
-            continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
-
-        parsed = _try_parse_date(s)
-        if parsed is None:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Invalid date format for DOB",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-            continue
-
-        # Cannot be future
-        if parsed > today:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="DOB is in the future",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-            continue
-
-        # Reasonable age range
-        age_years = (today - parsed).days / 365.25
-        if age_years > max_age:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"DOB implies age of {age_years:.0f} years (exceeds {max_age})",
-                confidence=95, suggested_value=None, severity="error",
-            ))
-            continue
-
-        # Normalize to YYYY-MM-DD
-        normalized = parsed.strftime("%Y-%m-%d")
-        if s != normalized:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="DOB format should be YYYY-MM-DD",
-                confidence=100, suggested_value=normalized, severity="info",
-            ))
-
+    reason_meta = {
+        "impossible": ("Impossible calendar date", 100, "error"),
+        "not a date": ("Invalid/non-date text", 100, "error"),
+        "2-digit year": ("2-digit year (ambiguous century)", 95, "warning"),
+        "year out of range": ("Year out of range", 90, "warning"),
+        "future date": ("DOB is in the future", 100, "error"),
+        "ambiguous": ("Ambiguous day/month order", 70, "warning"),
+        "conflict": ("Conflicting day/month date formats in column", 70, "warning"),
+    }
+    raw_arr = ev["raw_str"]
+    reason_arr = ev["reason"]
+    idx_list = series.index
+    for pos in bad_positions:
+        rsn = str(reason_arr[pos])
+        msg, conf, sev = reason_meta.get(rsn, (rsn, 90, "warning"))
+        row_idx = idx_list[pos]
+        try:
+            row_idx_int = int(row_idx)
+        except (ValueError, TypeError):
+            row_idx_int = int(pos)
+        issues.append(ValidationIssue(
+            row_index=row_idx_int,
+            raw_value=str(raw_arr[pos]),
+            issue=msg,
+            confidence=conf,
+            suggested_value=None,
+            severity=sev,
+        ))
     return issues
+
+
+def validate_dob(series: pd.Series, col_name: str, config: dict | None = None) -> list[ValidationIssue]:
+    return _date_issues_from_engine(series, col_name)
 
 
 # ---------------------------------------------------------------------------
@@ -738,61 +729,7 @@ def validate_dob(series: pd.Series, col_name: str, config: dict | None = None) -
 # ---------------------------------------------------------------------------
 
 def validate_date(series: pd.Series, col_name: str, config: dict | None = None) -> list[ValidationIssue]:
-    config = config or {}
-    allow_future = config.get("allow_future", True)
-    issues: list[ValidationIssue] = []
-    today = date.today()
-
-    for idx, val in series.items():
-        if val is None or (isinstance(val, float) and math.isnan(val)):
-            continue
-        s = str(val).strip()
-        if not s:
-            continue
-        if s.lower() in ("not available", "unknown", "tbd", "tba", "invalid"):
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Invalid/non-date text",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-            continue
-        if s.lower() in NULL_VARIANTS:
-            continue
-
-        parsed = _try_parse_date(s)
-        if parsed is None:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Invalid/impossible date",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-            continue
-
-        if parsed.year < 1900 or parsed.year > today.year + 5:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Suspect year in date ({parsed.year})",
-                confidence=90, suggested_value=None, severity="warning",
-            ))
-            continue
-
-        if not allow_future and parsed > today:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Date is in the future",
-                confidence=95, suggested_value=None, severity="warning",
-            ))
-            continue
-
-        normalized = parsed.strftime("%Y-%m-%d")
-        if s != normalized:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Date format should be standardized",
-                confidence=100, suggested_value=normalized, severity="info",
-            ))
-
-    return issues
+    return _date_issues_from_engine(series, col_name)
 
 
 # ---------------------------------------------------------------------------
@@ -2190,7 +2127,13 @@ def validate_quantity(series: pd.Series, col_name: str, config: dict | None = No
                 ))
                 continue
 
-        if num < 0:
+        if not math.isfinite(num):
+            issues.append(ValidationIssue(
+                row_index=int(idx), raw_value=val,
+                issue="Non-finite quantity",
+                confidence=100, suggested_value=None, severity="error",
+            ))
+        elif num < 0:
             issues.append(ValidationIssue(
                 row_index=int(idx), raw_value=val,
                 issue=f"Negative quantity ({num})",
@@ -2962,10 +2905,22 @@ def validate_start_end_date(
 ) -> list[CrossColumnIssue]:
     """Rule 2: Start_Date ≤ End_Date."""
     if start_col is None:
-        candidates = [c for c in df.columns if "start" in c.lower() and "date" in c.lower()]
+        non_flag = [c for c in df.columns if "_flag_" not in c and not c.endswith("_outlier")]
+        candidates = [c for c in non_flag if "start" in c.lower() and "date" in c.lower()]
+        if not candidates:
+            candidates = [
+                c for c in non_flag
+                if c.lower() == "start" or c.lower().endswith("_start") or "start_" in c.lower()
+            ]
         start_col = candidates[0] if candidates else None
     if end_col is None:
-        candidates = [c for c in df.columns if "end" in c.lower() and "date" in c.lower()]
+        non_flag = [c for c in df.columns if "_flag_" not in c and not c.endswith("_outlier")]
+        candidates = [c for c in non_flag if "end" in c.lower() and "date" in c.lower()]
+        if not candidates:
+            candidates = [
+                c for c in non_flag
+                if c.lower() == "end" or c.lower().endswith("_end") or "end_" in c.lower()
+            ]
         end_col = candidates[0] if candidates else None
 
     if not start_col or not end_col or start_col not in df.columns or end_col not in df.columns:
