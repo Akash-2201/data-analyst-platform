@@ -87,6 +87,29 @@ export async function savePipeline(datasetId, steps) {
   return res.json();
 }
 
+async function _extractErrorMessage(res, fallback) {
+  const rawText = await res.text().catch(() => "");
+  if (rawText) {
+    try {
+      const body = JSON.parse(rawText);
+      if (typeof body?.detail === "string" && body.detail.trim()) {
+        return body.detail;
+      }
+      if (body?.detail !== undefined && body.detail !== null) {
+        return typeof body.detail === "object"
+          ? JSON.stringify(body.detail)
+          : String(body.detail);
+      }
+    } catch {
+      const trimmed = rawText.trim();
+      if (trimmed && !trimmed.startsWith("<")) {
+        return trimmed;
+      }
+    }
+  }
+  return fallback;
+}
+
 export async function applyPipeline(datasetId) {
   const headers = await authHeaders();
   const res = await fetch(`${API_BASE}/datasets/${datasetId}/apply`, {
@@ -95,8 +118,7 @@ export async function applyPipeline(datasetId) {
   });
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || `Failed to apply pipeline (${res.status})`);
+    throw new Error(await _extractErrorMessage(res, `Failed to apply pipeline (${res.status})`));
   }
 
   return res.json();
@@ -111,8 +133,7 @@ export async function previewPipeline(datasetId, steps) {
   });
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || `Failed to preview pipeline (${res.status})`);
+    throw new Error(await _extractErrorMessage(res, `Failed to preview pipeline (${res.status})`));
   }
 
   return res.json();
@@ -201,6 +222,33 @@ export async function getChartData(datasetId, { chartType, x, y, agg, useCleaned
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.detail || `Chart data failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function getDateColumnAnalysis(
+  datasetId,
+  column,
+  { page = 1, pageSize = 20, q = "", reason = "", outputFormat = "YYYY-MM-DD", ambiguityChoices = null } = {}
+) {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+    q: q || "",
+    reason: reason || "",
+    output_format: outputFormat || "YYYY-MM-DD",
+  });
+  if (ambiguityChoices && Object.keys(ambiguityChoices).length > 0) {
+    params.append("ambiguity_choices", JSON.stringify(ambiguityChoices));
+  }
+
+  const headers = await authHeaders();
+  const res = await fetch(
+    `${API_BASE}/datasets/${datasetId}/columns/${encodeURIComponent(column)}/date-analysis?${params}`,
+    { headers }
+  );
+  if (!res.ok) {
+    throw new Error(await _extractErrorMessage(res, `Failed to load date analysis (${res.status})`));
   }
   return res.json();
 }
