@@ -1,0 +1,53 @@
+# Load Test & Concurrency Measurement Progress
+
+- **INNER Project Path**: `C:\Users\j9698\OneDrive\Desktop\data-analyst-platform\data-analyst-platform`
+- **Scope**: MEASURE ONLY — no edits to application code (`backend/`, `frontend/`). Test artifacts only in `/loadtest` plus `LOAD_PROGRESS.md` (and `loadtest/LOAD_REPORT.md`).
+
+## Steps
+- [x] STEP 1: Audit endpoints (`async def` blocking work, upload size limits, per-request file re-reads)
+- [ ] STEP 2: Generate messy CSVs (1k, 10k, 50k, 100k, 500k, 1M rows x 23 cols) and XLSX (up to 100k rows)
+- [ ] STEP 3: Single-request size benchmark (upload, profile, suggestions, preview, apply, export + peak memory, stop >120s or crash)
+- [ ] STEP 4: Locust concurrency test (10k CSV; 1, 5, 10, 25, 50 simultaneous users; 2 test accounts from env tokens; light vs heavy contention)
+- [ ] STEP 5: Cross-account 403 isolation check under load (Account A vs Account B datasets)
+- [ ] STEP 6: Browser load timings for Review and Visualize tabs at 10k and 100k rows
+- [ ] OUTPUT: Final `LOAD_REPORT.md` + `git diff --stat`
+
+---
+
+## STEP 1: Endpoint Blocking, Upload Size Limits & File Re-read Audit
+
+### 1a. `async def` Endpoints / Dependencies Running Blocking Work on the Event Loop
+1. **`POST /upload` (`async def upload_dataset`, `backend/app/main.py:183-215`)**:
+   - Reads the full upload into RAM via `raw = await file.read()` (`L188`), then executes **synchronously on the asyncio event loop**:
+     - `_parse_dataframe(filename, raw)` (`L193`): blocking `pd.read_csv(io.BytesIO(raw), ...)` or `pd.read_excel(io.BytesIO(raw), ...)` (`openpyxl`).
+     - `profile_dataframe(df)` (`L200`): blocking pandas/numpy stats + `validation_rules.detect_semantic_type` across all columns.
+     - `storage.save(f"{dataset_id}_raw_{filename}", raw)` (`L203`): synchronous `open(file_path, "wb").write(content)`.
+     - `db.add(dataset); db.commit()` (`L212-213`): synchronous SQLite SQLAlchemy commit.
+   - Any upload blocks the single uvicorn event loop for all concurrent connections (including `/health`).
+2. **`Depends(get_current_user)` (`async def get_current_user`, `backend/app/auth.py:54-86`)**:
+   - Used by **13 of 15** HTTP routes (all except `GET /health` and `POST /chat`).
+   - Declared `async def`, yet calls synchronous `sb.auth.get_user(token)` (`L74`), performing a blocking outbound HTTPS request to Supabase (`SUPABASE_URL/auth/v1/user`) **directly on the event loop** on every single authenticated request (no JWT cache / local `PyJWT` decode).
+3. **Sync `def` Routes (`main.py`)**:
+   - The remaining 14 routes (`health`, `list_datasets`, `get_profile`, `get_suggestions`, `get_date_column_analysis`, `get_validation`, `get_cross_column_validation`, `save_pipeline`, `get_pipeline`, `apply_cleaning_pipeline`, `preview_cleaning_pipeline`, `download_cleaned_dataset`, `get_chart_data`, `chat_endpoint`) are plain `def` and run in AnyIO's worker threadpool (40 threads), though the 12 authenticated ones still block the event loop first inside `async def get_current_user`, and pandas/openpyxl/Python loops remain GIL- and SQLite-bound.
+
+### 1b. Upload Size Limits
+- **Application limits**: **None.** Neither backend (`backend/app/main.py:183-215`, `_parse_dataframe`) nor frontend (`frontend/src/App.jsx`, `frontend/src/api.js`) checks `Content-Length`, byte size, or row count (only rejects empty bytes or empty DataFrames with HTTP 400).
+- **Framework defaults**:
+  - `uvicorn==0.30.6`: `h11_max_incomplete_event_size=None` (headers only), `limit_concurrency=None`, no request-body size limit.
+  - `starlette==0.38.6` (`MultiPartParser`): `max_files=1000`, `max_fields=1000`, `max_file_size = 1024 * 1024` (1 MiB) — used only as `SpooledTemporaryFile(max_size=...)` memory-to-disk spooling threshold, **not** an upload rejection cap.
+
+### 1c. File Re-reads & Re-parses per Request (`DATASETS` cache vs `storage.load`)
+| Endpoint | Cache hit (`DATASETS[id]`) | Cache miss / Always | Notes |
+|---|---|---|---|
+| `POST /upload` | N/A | Reads multipart stream once, parses once (`_parse_dataframe`), caches in `DATASETS[id]`, writes raw to disk | Holds `raw` bytes + `df` + `report` in RAM together |
+| `GET /datasets/{id}/profile` | 0 disk reads (recomputes `profile_dataframe(df)`) | 1 disk read (`storage.load`) + 1 parse (`_parse_dataframe`) -> caches | Ignores `dataset.profile_json` in SQLite; **skips DB & `_verify_ownership` on cache hit** |
+| `GET /datasets/{id}/suggestions` | 0 disk reads (recomputes `profile_dataframe(df)`) | **2 disk reads + 2 full parses!** (`L242` calls `get_profile`, then `L245-247` re-loads & re-parses `raw_storage_path` again) | **Skips `_verify_ownership` on cache hit** |
+| `GET /datasets/{id}/columns/{col}/date-analysis` | 0 disk reads | 1 disk read + 1 parse -> caches | **Skips `_verify_ownership` on cache hit** |
+| `GET /datasets/{id}/validation` | 0 disk reads | 1 disk read + 1 parse -> caches | **Skips `_verify_ownership` on cache hit** |
+| `GET /datasets/{id}/cross-column-validation` | 0 disk reads | 1 disk read + 1 parse -> caches | **Skips `_verify_ownership` on cache hit** |
+| `POST /datasets/{id}/preview` | 0 disk reads | **1 disk read + 1 parse on EVERY miss** (never writes `DATASETS[id]`) | **Skips `_verify_ownership` on cache hit**; after `/apply`, `DATASETS[id]` holds `cleaned_df` instead of raw `df` |
+| `POST /datasets/{id}/apply` | **1 disk read + 1 parse ALWAYS** | **1 disk read + 1 parse ALWAYS** | Ignores `DATASETS[id]`, re-reads `raw_storage_path`, writes `_cleaned.csv` + `_cleaning_log.csv`, overwrites `DATASETS[id] = cleaned_df` |
+| `GET /datasets/{id}/download-cleaned` | **1 disk read ALWAYS** (`+ 1 CSV parse + openpyxl write` for `format=xlsx`) | **1 disk read ALWAYS** | Never uses `DATASETS`; `format=xlsx` re-parses `_cleaned.csv` with `pd.read_csv(dtype=str)` and builds workbook via `openpyxl` |
+| `GET /datasets/{id}/chart-data` | Cleaned: **1 disk read + 1 `pd.read_csv` ALWAYS**; Raw: 0 disk reads | Cleaned: **1 disk read + 1 `pd.read_csv` ALWAYS**; Raw: 1 disk read + 1 parse -> caches | Every chart tile on Visualize re-reads & re-parses `_cleaned.csv` from disk (plus `csvFallback.js` downloads full CSV on client) |
+| `POST /chat` | 0 disk reads (or 0 if no column matched) | 1 disk read + 1 parse when column mentioned -> caches | Uses `profile_json` otherwise |
+| `GET /health`, `GET /datasets`, `POST/GET /pipeline` | 0 file reads | 0 file reads | DB only (`/health` does no DB/file work) |
