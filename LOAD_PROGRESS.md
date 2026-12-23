@@ -5,7 +5,7 @@
 
 ## Steps
 - [x] STEP 1: Audit endpoints (`async def` blocking work, upload size limits, per-request file re-reads)
-- [ ] STEP 2: Generate messy CSVs (1k, 10k, 50k, 100k, 500k, 1M rows x 23 cols) and XLSX (up to 100k rows)
+- [x] STEP 2: Generate messy CSVs (1k, 10k, 50k, 100k, 500k, 1M rows x 23 cols) and XLSX (up to 100k rows)
 - [ ] STEP 3: Single-request size benchmark (upload, profile, suggestions, preview, apply, export + peak memory, stop >120s or crash)
 - [ ] STEP 4: Locust concurrency test (10k CSV; 1, 5, 10, 25, 50 simultaneous users; 2 test accounts from env tokens; light vs heavy contention)
 - [ ] STEP 5: Cross-account 403 isolation check under load (Account A vs Account B datasets)
@@ -51,3 +51,22 @@
 | `GET /datasets/{id}/chart-data` | Cleaned: **1 disk read + 1 `pd.read_csv` ALWAYS**; Raw: 0 disk reads | Cleaned: **1 disk read + 1 `pd.read_csv` ALWAYS**; Raw: 1 disk read + 1 parse -> caches | Every chart tile on Visualize re-reads & re-parses `_cleaned.csv` from disk (plus `csvFallback.js` downloads full CSV on client) |
 | `POST /chat` | 0 disk reads (or 0 if no column matched) | 1 disk read + 1 parse when column mentioned -> caches | Uses `profile_json` otherwise |
 | `GET /health`, `GET /datasets`, `POST/GET /pipeline` | 0 file reads | 0 file reads | DB only (`/health` does no DB/file work) |
+
+---
+
+## STEP 2: Messy Dataset Generation (23 Columns)
+
+Generated via `loadtest/generate_data.py` in `loadtest/data/` (gitignored):
+
+| Format | Label | Rows | Columns | Size (MB) | Gen Time (s) |
+|---|---|---|---|---:|---:|
+| CSV | 1k | 1,000 | 23 | 0.18 | 0.03 |
+| CSV | 10k | 10,000 | 23 | 1.81 | 0.11 |
+| CSV | 50k | 50,000 | 23 | 9.11 | 0.48 |
+| CSV | 100k | 100,000 | 23 | 18.23 | 0.82 |
+| CSV | 500k | 500,000 | 23 | 91.55 | 3.64 |
+| CSV | 1M | 1,000,000 | 23 | 183.18 | 7.33 |
+| XLSX | 1k | 1,000 | 23 | 0.11 | 0.28 |
+| XLSX | 10k | 10,000 | 23 | 1.09 | 2.89 |
+| XLSX | 50k | 50,000 | 23 | 5.44 | 13.21 |
+| XLSX | 100k | 100,000 | 23 | 10.87 | 27.18 |
