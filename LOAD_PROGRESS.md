@@ -7,8 +7,8 @@
 - [x] STEP 1: Audit endpoints (`async def` blocking work, upload size limits, per-request file re-reads)
 - [x] STEP 2: Generate messy CSVs (1k, 10k, 50k, 100k, 500k, 1M rows x 23 cols) and XLSX (up to 100k rows)
 - [x] STEP 3: Single-request size benchmark (upload, profile, suggestions, preview, apply, export + peak memory, stop >120s or crash)
-- [ ] STEP 4: Locust concurrency test (10k CSV; 1, 5, 10, 25, 50 simultaneous users; 2 test accounts from env tokens; light vs heavy contention)
-- [ ] STEP 5: Cross-account 403 isolation check under load (Account A vs Account B datasets)
+- [x] STEP 4: Locust concurrency test (10k CSV; 1, 5, 10, 25, 50 simultaneous users; 2 test accounts from env tokens; light vs heavy contention)
+- [x] STEP 5: Cross-account 403 isolation check under load (Account A vs Account B datasets)
 - [ ] STEP 6: Browser load timings for Review and Visualize tabs at 10k and 100k rows
 - [ ] OUTPUT: Final `LOAD_REPORT.md` + `git diff --stat`
 
@@ -90,3 +90,37 @@ Environment: isolated `server_harness.py` (copied `test_local.db`, separate `sto
 | 1k | 0.11 | 2.166 | 0.371 | 0.889 (275.7 KB) | 1.613 (120.5 KB) | 3.439 | 0.598 | 1.355 | 206.09 | PASS |
 | 10k | 1.09 | 3.838 | 0.452 | 2.273 (2,308.7 KB) | 9.583 (1,058.9 KB) | 26.421 | 1.387 | 10.878 | 695.82 | PASS |
 | 50k | 5.44 | 17.036 | 2.014 | 9.796 (11,546.5 KB) | 48.449 (5,307.2 KB) | **>125.849** | — | — | **2,031.03** | **STOPPED (`apply` >120s)** |
+
+---
+
+## STEP 4: Locust Concurrency Test (`10k` CSV, 2 Accounts via `LOADTEST_TOKEN_A` / `LOADTEST_TOKEN_B`)
+
+### 4a. Concurrency Tiers (`loadtest/step4_5_runner.py` + `loadtest/locustfile.py`)
+| Users | Total Reqs | Workload Err % | Agg Median (ms) | Agg p95 (ms) | RPS | `/health` Med / p95 (ms) | `/datasets` Med / p95 (ms) | Peak RSS (MB) |
+|---:|---:|---:|---:|---:|---:|---|---|---:|
+| 1 | 24 | 0.0% | 570 | 3,600 | 0.77 | 2.2 / 7.0 | 600 / 610 | 339.30 |
+| 5 | 17 | 0.0% | 1,700 | 38,592 | 0.42 | 780 / 1,695 | 1,475 / 1,475 | 595.45 |
+| 10 | 29 | 0.0% | 6,400 | 35,000 | 0.40 | 2,100 / 15,000 | 4,200 / 16,961 | 791.46 |
+| 25 | 32 | **64.52%** | 30,000 | 55,000 | 0.47 | 26,000 / 30,977 (28.6% timeout) | 30,006 / 30,006 (100% timeout) | 867.65 |
+| 50 | 47 | **100.0%** | 30,005 | 60,000 | 0.74 | 30,006 / 30,006 (100% timeout) | 30,013 / 30,013 (100% timeout) | 1,164.97 |
+
+### 4b. Light Request While Heavy Request Runs (10k CSV)
+- **Idle**: `GET /health` median **3.19 ms** (max 24.21 ms); `GET /datasets` median **208.74 ms** (max 257.24 ms).
+- **During heavy `POST /upload` (10k)**: `GET /health` median 3.35 ms, max spiked to **207.24 ms** (event loop blocked); `GET /datasets` max **594.73 ms**.
+- **During heavy `POST /apply` (10k)**: `GET /health` median jumped **43x** to **137.69 ms** (max 218.78 ms); `GET /datasets` median **359.12 ms** (max 561.85 ms).
+- **Verdict**: Light requests do **not** stay fast during heavy requests or multi-user load (`25+` users cause 30s timeouts even on `/health` and `/datasets`).
+
+---
+
+## STEP 5: Cross-Account 403 Isolation Under Load (`loadtest/step5_isolation_under_load.py`)
+
+Account A accessing Account B's 10k datasets while 5-user Locust load is active:
+- **`GET /datasets`**: Account A never sees Account B's datasets (`account_a_lists_b = false`).
+- **Cold `DATASETS` cache (Account B's dataset not in `DATASETS`)**: **9/9 endpoints returned `403`** (`GET/POST /pipeline`, `POST /apply`, `GET /download-cleaned`, `GET /chart-data`, `GET /profile`, `GET /suggestions`, `GET /date-analysis`, `POST /preview`).
+- **Warm `DATASETS` cache (normal live state after Account B uploads/loads)**:
+  - **5 endpoints enforced `403`**: `GET /pipeline` (403), `POST /pipeline` (403), `POST /apply` (403), `GET /download-cleaned` (403), `GET /chart-data` (403).
+  - **4 endpoints BYPASSED `_verify_ownership` (security isolation gap)**:
+    - `GET /profile` → **200 OK (LEAKED)** (15,418 ms)
+    - `GET /date-analysis` → **200 OK (LEAKED)** (9,004 ms)
+    - `POST /preview` → **200 OK (LEAKED)** (10,813 ms; also 3/3 `200` in Locust `u=10`)
+    - `GET /suggestions` → bypassed 403 & executed (`ReadTimeout 120s` under 5u load; `200 OK (LEAKED)` in Locust `u=5`)

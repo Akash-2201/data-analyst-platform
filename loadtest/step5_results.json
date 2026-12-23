@@ -1,0 +1,135 @@
+{
+  "dataset_b_cold": "ef6d7fc4-b3cb-403c-bc46-2bb246b92009",
+  "dataset_b_warm": "b65de7fa-e443-4e85-8b24-bf1e92060350",
+  "account_a_lists_b_cold": false,
+  "account_a_lists_b_warm": false,
+  "cold_cache_account_a_on_b": {
+    "GET /pipeline": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 1070.84,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "POST /pipeline": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 849.35,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "POST /apply": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 973.52,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "GET /download-cleaned": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 645.05,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "GET /chart-data": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 1238.49,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "GET /profile": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 1077.76,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "GET /suggestions": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 1470.17,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "GET /date-analysis": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 1130.18,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "POST /preview": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 766.38,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    }
+  },
+  "warm_cache_account_a_on_b": {
+    "GET /pipeline": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 1173.63,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "POST /pipeline": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 1876.63,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "POST /apply": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 806.21,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "GET /download-cleaned": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 893.18,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "GET /chart-data": {
+      "status_code": 403,
+      "is_403": true,
+      "ms": 1147.03,
+      "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+    },
+    "GET /profile": {
+      "status_code": 200,
+      "is_403": false,
+      "ms": 15417.79,
+      "detail": "200 OK (LEAKED)"
+    },
+    "GET /suggestions": {
+      "status_code": 0,
+      "is_403": false,
+      "ms": 120015.28,
+      "detail": "ReadTimeout: HTTPConnectionPool(host='127.0.0.1', port=8014): Read timed out. (read timeout=120)"
+    },
+    "GET /date-analysis": {
+      "status_code": 200,
+      "is_403": false,
+      "ms": 9003.66,
+      "detail": "200 OK (LEAKED)"
+    },
+    "POST /preview": {
+      "status_code": 200,
+      "is_403": false,
+      "ms": 10813.17,
+      "detail": "200 OK (LEAKED)"
+    }
+  },
+  "background_5u_locust_iso": {
+    "[iso] GET /pipeline": {
+      "403": 1
+    },
+    "[iso] POST /pipeline": {
+      "403": 1
+    },
+    "[iso] POST /apply": {
+      "403": 1
+    },
+    "[iso] GET /download-cleaned": {
+      "403": 1
+    },
+    "[iso] GET /chart-data": {
+      "403": 1
+    }
+  }
+}

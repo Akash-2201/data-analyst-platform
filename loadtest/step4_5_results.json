@@ -1,0 +1,943 @@
+{
+  "light_vs_heavy": {
+    "idle": {
+      "health": {
+        "count": 10,
+        "median_ms": 3.19,
+        "p95_ms": 24.21,
+        "max_ms": 24.21
+      },
+      "datasets": {
+        "count": 10,
+        "median_ms": 208.74,
+        "p95_ms": 257.24,
+        "max_ms": 257.24
+      }
+    },
+    "during_heavy_upload_10k": {
+      "health": {
+        "count": 19,
+        "median_ms": 3.35,
+        "p95_ms": 38.62,
+        "max_ms": 207.24
+      },
+      "datasets": {
+        "count": 19,
+        "median_ms": 217.46,
+        "p95_ms": 239.65,
+        "max_ms": 594.73
+      },
+      "errors": []
+    },
+    "during_heavy_apply_10k": {
+      "health": {
+        "count": 7,
+        "median_ms": 137.69,
+        "p95_ms": 218.78,
+        "max_ms": 218.78
+      },
+      "datasets": {
+        "count": 7,
+        "median_ms": 359.12,
+        "p95_ms": 561.85,
+        "max_ms": 561.85
+      }
+    }
+  },
+  "concurrency_tiers": [
+    {
+      "users": 1,
+      "spawn_rate": 1,
+      "run_time": "30s",
+      "rss_before_mb": 187.45,
+      "peak_rss_mb": 339.3,
+      "stats": {
+        "aggregated": {
+          "type": "",
+          "name": "Aggregated",
+          "requests": 24,
+          "failures": 0,
+          "error_rate_pct": 0.0,
+          "median_ms": 570.0,
+          "p95_ms": 3600.0,
+          "avg_ms": 999.19,
+          "max_ms": 5051.5817000414245,
+          "rps": 0.77
+        },
+        "workload_only": {
+          "requests": 20,
+          "failures": 0,
+          "error_rate_pct": 0.0
+        },
+        "endpoints": [
+          {
+            "type": "GET",
+            "name": "[heavy] GET /profile (10k)",
+            "requests": 2,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 3600.0,
+            "p95_ms": 3600.0,
+            "avg_ms": 3558.13,
+            "max_ms": 3627.378100005444,
+            "rps": 0.06
+          },
+          {
+            "type": "GET",
+            "name": "[heavy] GET /suggestions (10k)",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 2441.203000023961,
+            "p95_ms": 2441.0,
+            "avg_ms": 2441.2,
+            "max_ms": 2441.203000023961,
+            "rps": 0.03
+          },
+          {
+            "type": "POST",
+            "name": "[heavy] POST /apply (10k)",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 5051.5817000414245,
+            "p95_ms": 5051.0,
+            "avg_ms": 5051.58,
+            "max_ms": 5051.5817000414245,
+            "rps": 0.03
+          },
+          {
+            "type": "POST",
+            "name": "[heavy] POST /upload (10k)",
+            "requests": 2,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 1100.0,
+            "p95_ms": 1100.0,
+            "avg_ms": 1105.05,
+            "max_ms": 1129.655799944885,
+            "rps": 0.06
+          },
+          {
+            "type": "GET",
+            "name": "[iso] GET /download-cleaned",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 377.1936999983154,
+            "p95_ms": 377.0,
+            "avg_ms": 377.19,
+            "max_ms": 377.1936999983154,
+            "rps": 0.03
+          },
+          {
+            "type": "GET",
+            "name": "[iso] GET /pipeline",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 539.1905999858864,
+            "p95_ms": 539.0,
+            "avg_ms": 539.19,
+            "max_ms": 539.1905999858864,
+            "rps": 0.03
+          },
+          {
+            "type": "POST",
+            "name": "[iso] POST /apply",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 567.0431000180542,
+            "p95_ms": 567.0,
+            "avg_ms": 567.04,
+            "max_ms": 567.0431000180542,
+            "rps": 0.03
+          },
+          {
+            "type": "POST",
+            "name": "[iso] POST /pipeline",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 572.5349999847822,
+            "p95_ms": 572.0,
+            "avg_ms": 572.53,
+            "max_ms": 572.5349999847822,
+            "rps": 0.03
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /datasets",
+            "requests": 4,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 600.0,
+            "p95_ms": 610.0,
+            "avg_ms": 502.67,
+            "max_ms": 611.795799981337,
+            "rps": 0.13
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /health",
+            "requests": 3,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 2.223699993919581,
+            "p95_ms": 7.0,
+            "avg_ms": 3.98,
+            "max_ms": 7.46140000410378,
+            "rps": 0.1
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /pipeline",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 592.4712000414729,
+            "p95_ms": 592.0,
+            "avg_ms": 592.47,
+            "max_ms": 592.4712000414729,
+            "rps": 0.03
+          },
+          {
+            "type": "POST",
+            "name": "[light] POST /pipeline",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 223.14210003241897,
+            "p95_ms": 223.0,
+            "avg_ms": 223.14,
+            "max_ms": 223.14210003241897,
+            "rps": 0.03
+          },
+          {
+            "type": "GET",
+            "name": "[medium] GET /chart-data (10k)",
+            "requests": 5,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 460.0,
+            "p95_ms": 690.0,
+            "avg_ms": 453.47,
+            "max_ms": 692.35910003772,
+            "rps": 0.16
+          }
+        ]
+      },
+      "failures": [],
+      "step5_isolation": {
+        "[iso] GET /pipeline": {
+          "403": 1
+        },
+        "[iso] POST /pipeline": {
+          "403": 1
+        },
+        "[iso] POST /apply": {
+          "403": 1
+        },
+        "[iso] GET /download-cleaned": {
+          "403": 1
+        }
+      }
+    },
+    {
+      "users": 5,
+      "spawn_rate": 5,
+      "run_time": "40s",
+      "rss_before_mb": 339.3,
+      "peak_rss_mb": 595.45,
+      "stats": {
+        "aggregated": {
+          "type": "",
+          "name": "Aggregated",
+          "requests": 17,
+          "failures": 0,
+          "error_rate_pct": 0.0,
+          "median_ms": 1700.0,
+          "p95_ms": 38592.0,
+          "avg_ms": 10495.64,
+          "max_ms": 38592.46700000949,
+          "rps": 0.42
+        },
+        "workload_only": {
+          "requests": 16,
+          "failures": 0,
+          "error_rate_pct": 0.0
+        },
+        "endpoints": [
+          {
+            "type": "GET",
+            "name": "[heavy] GET /profile (10k)",
+            "requests": 3,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 28000.0,
+            "p95_ms": 30768.0,
+            "avg_ms": 28645.7,
+            "max_ms": 30768.39410001412,
+            "rps": 0.07
+          },
+          {
+            "type": "POST",
+            "name": "[heavy] POST /preview (10k)",
+            "requests": 2,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 38592.46700000949,
+            "p95_ms": 38592.0,
+            "avg_ms": 38087.72,
+            "max_ms": 38592.46700000949,
+            "rps": 0.05
+          },
+          {
+            "type": "GET",
+            "name": "[iso] GET /pipeline",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 1327.2732999757864,
+            "p95_ms": 1327.0,
+            "avg_ms": 1327.27,
+            "max_ms": 1327.2732999757864,
+            "rps": 0.02
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /datasets",
+            "requests": 2,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 1475.2515000291169,
+            "p95_ms": 1475.0,
+            "avg_ms": 1295.08,
+            "max_ms": 1475.2515000291169,
+            "rps": 0.05
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /health",
+            "requests": 4,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 780.0,
+            "p95_ms": 1695.0,
+            "avg_ms": 781.99,
+            "max_ms": 1695.703900011722,
+            "rps": 0.1
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /pipeline",
+            "requests": 2,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 1750.6287999567576,
+            "p95_ms": 1750.0,
+            "avg_ms": 1519.5,
+            "max_ms": 1750.6287999567576,
+            "rps": 0.05
+          },
+          {
+            "type": "GET",
+            "name": "[medium] GET /chart-data (10k)",
+            "requests": 2,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 2661.037700017914,
+            "p95_ms": 2661.0,
+            "avg_ms": 2299.74,
+            "max_ms": 2661.037700017914,
+            "rps": 0.05
+          },
+          {
+            "type": "GET",
+            "name": "[medium] GET /download-cleaned csv (10k)",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 1629.5249999966472,
+            "p95_ms": 1629.0,
+            "avg_ms": 1629.52,
+            "max_ms": 1629.5249999966472,
+            "rps": 0.02
+          }
+        ]
+      },
+      "failures": [],
+      "step5_isolation": {
+        "[iso] GET /pipeline": {
+          "403": 1
+        }
+      }
+    },
+    {
+      "users": 10,
+      "spawn_rate": 5,
+      "run_time": "45s",
+      "rss_before_mb": 595.45,
+      "peak_rss_mb": 791.46,
+      "stats": {
+        "aggregated": {
+          "type": "",
+          "name": "Aggregated",
+          "requests": 29,
+          "failures": 0,
+          "error_rate_pct": 0.0,
+          "median_ms": 6400.0,
+          "p95_ms": 35000.0,
+          "avg_ms": 9701.36,
+          "max_ms": 47576.202300027944,
+          "rps": 0.4
+        },
+        "workload_only": {
+          "requests": 29,
+          "failures": 0,
+          "error_rate_pct": 0.0
+        },
+        "endpoints": [
+          {
+            "type": "GET",
+            "name": "[heavy] GET /profile (10k)",
+            "requests": 2,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 47576.202300027944,
+            "p95_ms": 47576.0,
+            "avg_ms": 41173.41,
+            "max_ms": 47576.202300027944,
+            "rps": 0.03
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /datasets",
+            "requests": 9,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 4200.0,
+            "p95_ms": 16961.0,
+            "avg_ms": 8090.47,
+            "max_ms": 16961.889299971517,
+            "rps": 0.13
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /health",
+            "requests": 6,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 2100.0,
+            "p95_ms": 15000.0,
+            "avg_ms": 5760.62,
+            "max_ms": 15050.449899979867,
+            "rps": 0.08
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /pipeline",
+            "requests": 8,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 6900.0,
+            "p95_ms": 17000.0,
+            "avg_ms": 7492.56,
+            "max_ms": 17375.951799971517,
+            "rps": 0.11
+          },
+          {
+            "type": "POST",
+            "name": "[light] POST /pipeline",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 6734.886699996423,
+            "p95_ms": 6734.0,
+            "avg_ms": 6734.89,
+            "max_ms": 6734.886699996423,
+            "rps": 0.01
+          },
+          {
+            "type": "GET",
+            "name": "[medium] GET /chart-data (10k)",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 16026.612099958584,
+            "p95_ms": 16026.0,
+            "avg_ms": 16026.61,
+            "max_ms": 16026.612099958584,
+            "rps": 0.01
+          },
+          {
+            "type": "GET",
+            "name": "[medium] GET /download-cleaned csv (10k)",
+            "requests": 2,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 6400.0,
+            "p95_ms": 6400.0,
+            "avg_ms": 4456.29,
+            "max_ms": 6420.976999972481,
+            "rps": 0.03
+          }
+        ]
+      },
+      "failures": [],
+      "step5_isolation": {}
+    },
+    {
+      "users": 25,
+      "spawn_rate": 10,
+      "run_time": "45s",
+      "rss_before_mb": 791.46,
+      "peak_rss_mb": 867.65,
+      "stats": {
+        "aggregated": {
+          "type": "",
+          "name": "Aggregated",
+          "requests": 32,
+          "failures": 20,
+          "error_rate_pct": 62.5,
+          "median_ms": 30000.0,
+          "p95_ms": 55000.0,
+          "avg_ms": 33068.96,
+          "max_ms": 60019.272800011095,
+          "rps": 0.47
+        },
+        "workload_only": {
+          "requests": 31,
+          "failures": 20,
+          "error_rate_pct": 64.52
+        },
+        "endpoints": [
+          {
+            "type": "GET",
+            "name": "[iso] GET /pipeline",
+            "requests": 1,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 53915.96950002713,
+            "p95_ms": 53915.0,
+            "avg_ms": 53915.97,
+            "max_ms": 53915.96950002713,
+            "rps": 0.01
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /datasets",
+            "requests": 12,
+            "failures": 12,
+            "error_rate_pct": 100.0,
+            "median_ms": 30005.579699994996,
+            "p95_ms": 30005.0,
+            "avg_ms": 30013.64,
+            "max_ms": 30032.27289998904,
+            "rps": 0.18
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /health",
+            "requests": 7,
+            "failures": 2,
+            "error_rate_pct": 28.57,
+            "median_ms": 26000.0,
+            "p95_ms": 30977.0,
+            "avg_ms": 26924.32,
+            "max_ms": 30977.07409999566,
+            "rps": 0.1
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /pipeline",
+            "requests": 6,
+            "failures": 5,
+            "error_rate_pct": 83.33,
+            "median_ms": 30007.320799981244,
+            "p95_ms": 30007.0,
+            "avg_ms": 30065.68,
+            "max_ms": 30331.467200012412,
+            "rps": 0.09
+          },
+          {
+            "type": "POST",
+            "name": "[light] POST /pipeline",
+            "requests": 3,
+            "failures": 0,
+            "error_rate_pct": 0.0,
+            "median_ms": 54000.0,
+            "p95_ms": 55000.0,
+            "avg_ms": 47687.05,
+            "max_ms": 55178.88459999813,
+            "rps": 0.04
+          },
+          {
+            "type": "GET",
+            "name": "[medium] GET /chart-data (10k)",
+            "requests": 3,
+            "failures": 1,
+            "error_rate_pct": 33.33,
+            "median_ms": 42000.0,
+            "p95_ms": 60000.0,
+            "avg_ms": 44067.18,
+            "max_ms": 60019.272800011095,
+            "rps": 0.04
+          }
+        ]
+      },
+      "failures": [
+        {
+          "method": "GET",
+          "name": "[light] GET /pipeline",
+          "error": "ReadTimeout(ReadTimeoutError(\"HTTPConnectionPool(host='127.0.0.1', port=8013): Read timed out. (read timeout=30)\"))",
+          "occurrences": 5
+        },
+        {
+          "method": "GET",
+          "name": "[light] GET /datasets",
+          "error": "ReadTimeout(ReadTimeoutError(\"HTTPConnectionPool(host='127.0.0.1', port=8013): Read timed out. (read timeout=30)\"))",
+          "occurrences": 12
+        },
+        {
+          "method": "GET",
+          "name": "[medium] GET /chart-data (10k)",
+          "error": "ReadTimeout(ReadTimeoutError(\"HTTPConnectionPool(host='127.0.0.1', port=8013): Read timed out. (read timeout=60)\"))",
+          "occurrences": 1
+        },
+        {
+          "method": "GET",
+          "name": "[light] GET /health",
+          "error": "ReadTimeout(ReadTimeoutError(\"HTTPConnectionPool(host='127.0.0.1', port=8013): Read timed out. (read timeout=30)\"))",
+          "occurrences": 2
+        }
+      ],
+      "step5_isolation": {
+        "[iso] GET /pipeline": {
+          "403": 1
+        }
+      }
+    },
+    {
+      "users": 50,
+      "spawn_rate": 15,
+      "run_time": "45s",
+      "rss_before_mb": 867.65,
+      "peak_rss_mb": 1164.97,
+      "stats": {
+        "aggregated": {
+          "type": "",
+          "name": "Aggregated",
+          "requests": 47,
+          "failures": 47,
+          "error_rate_pct": 100.0,
+          "median_ms": 30004.8536999966,
+          "p95_ms": 60000.0,
+          "avg_ms": 36399.37,
+          "max_ms": 60022.83249999164,
+          "rps": 0.74
+        },
+        "workload_only": {
+          "requests": 44,
+          "failures": 44,
+          "error_rate_pct": 100.0
+        },
+        "endpoints": [
+          {
+            "type": "GET",
+            "name": "[iso] GET /pipeline",
+            "requests": 1,
+            "failures": 1,
+            "error_rate_pct": 100.0,
+            "median_ms": 60018.082300026435,
+            "p95_ms": 60018.0,
+            "avg_ms": 60018.08,
+            "max_ms": 60018.082300026435,
+            "rps": 0.02
+          },
+          {
+            "type": "POST",
+            "name": "[iso] POST /apply",
+            "requests": 1,
+            "failures": 1,
+            "error_rate_pct": 100.0,
+            "median_ms": 60020.01380000729,
+            "p95_ms": 60020.0,
+            "avg_ms": 60020.01,
+            "max_ms": 60020.01380000729,
+            "rps": 0.02
+          },
+          {
+            "type": "POST",
+            "name": "[iso] POST /pipeline",
+            "requests": 1,
+            "failures": 1,
+            "error_rate_pct": 100.0,
+            "median_ms": 60013.95659998525,
+            "p95_ms": 60013.0,
+            "avg_ms": 60013.96,
+            "max_ms": 60013.95659998525,
+            "rps": 0.02
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /datasets",
+            "requests": 11,
+            "failures": 11,
+            "error_rate_pct": 100.0,
+            "median_ms": 30012.777099967934,
+            "p95_ms": 30012.0,
+            "avg_ms": 30018.01,
+            "max_ms": 30022.78270001989,
+            "rps": 0.17
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /health",
+            "requests": 14,
+            "failures": 14,
+            "error_rate_pct": 100.0,
+            "median_ms": 30006.43960002344,
+            "p95_ms": 30006.0,
+            "avg_ms": 30015.95,
+            "max_ms": 30038.241999980528,
+            "rps": 0.22
+          },
+          {
+            "type": "GET",
+            "name": "[light] GET /pipeline",
+            "requests": 12,
+            "failures": 12,
+            "error_rate_pct": 100.0,
+            "median_ms": 30004.8536999966,
+            "p95_ms": 30004.0,
+            "avg_ms": 30015.47,
+            "max_ms": 30020.076800021343,
+            "rps": 0.19
+          },
+          {
+            "type": "POST",
+            "name": "[light] POST /pipeline",
+            "requests": 2,
+            "failures": 2,
+            "error_rate_pct": 100.0,
+            "median_ms": 60019.965399987996,
+            "p95_ms": 60019.0,
+            "avg_ms": 60021.4,
+            "max_ms": 60022.83249999164,
+            "rps": 0.03
+          },
+          {
+            "type": "GET",
+            "name": "[medium] GET /chart-data (10k)",
+            "requests": 5,
+            "failures": 5,
+            "error_rate_pct": 100.0,
+            "median_ms": 60004.965600033756,
+            "p95_ms": 60004.0,
+            "avg_ms": 60013.68,
+            "max_ms": 60020.235000003595,
+            "rps": 0.08
+          }
+        ]
+      },
+      "failures": [
+        {
+          "method": "POST",
+          "name": "[iso] POST /pipeline",
+          "error": "CatchResponseError('Expected 403 on Account B dataset, got 0')",
+          "occurrences": 1
+        },
+        {
+          "method": "GET",
+          "name": "[light] GET /pipeline",
+          "error": "ReadTimeout(ReadTimeoutError(\"HTTPConnectionPool(host='127.0.0.1', port=8013): Read timed out. (read timeout=30)\"))",
+          "occurrences": 12
+        },
+        {
+          "method": "GET",
+          "name": "[light] GET /datasets",
+          "error": "ReadTimeout(ReadTimeoutError(\"HTTPConnectionPool(host='127.0.0.1', port=8013): Read timed out. (read timeout=30)\"))",
+          "occurrences": 11
+        },
+        {
+          "method": "POST",
+          "name": "[iso] POST /apply",
+          "error": "CatchResponseError('Expected 403 on Account B dataset, got 0')",
+          "occurrences": 1
+        },
+        {
+          "method": "GET",
+          "name": "[iso] GET /pipeline",
+          "error": "CatchResponseError('Expected 403 on Account B dataset, got 0')",
+          "occurrences": 1
+        },
+        {
+          "method": "GET",
+          "name": "[medium] GET /chart-data (10k)",
+          "error": "ReadTimeout(ReadTimeoutError(\"HTTPConnectionPool(host='127.0.0.1', port=8013): Read timed out. (read timeout=60)\"))",
+          "occurrences": 5
+        },
+        {
+          "method": "POST",
+          "name": "[light] POST /pipeline",
+          "error": "ReadTimeout(ReadTimeoutError(\"HTTPConnectionPool(host='127.0.0.1', port=8013): Read timed out. (read timeout=60)\"))",
+          "occurrences": 2
+        },
+        {
+          "method": "GET",
+          "name": "[light] GET /health",
+          "error": "ReadTimeout(ReadTimeoutError(\"HTTPConnectionPool(host='127.0.0.1', port=8013): Read timed out. (read timeout=30)\"))",
+          "occurrences": 14
+        }
+      ],
+      "step5_isolation": {
+        "[iso] GET /pipeline": {
+          "0": 1
+        },
+        "[iso] POST /pipeline": {
+          "0": 1
+        },
+        "[iso] POST /apply": {
+          "0": 1
+        }
+      }
+    }
+  ],
+  "step5_under_load": {
+    "dataset_b_cold": "ef6d7fc4-b3cb-403c-bc46-2bb246b92009",
+    "dataset_b_warm": "b65de7fa-e443-4e85-8b24-bf1e92060350",
+    "account_a_lists_b_cold": false,
+    "account_a_lists_b_warm": false,
+    "cold_cache_account_a_on_b": {
+      "GET /pipeline": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 1070.84,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "POST /pipeline": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 849.35,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "POST /apply": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 973.52,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "GET /download-cleaned": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 645.05,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "GET /chart-data": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 1238.49,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "GET /profile": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 1077.76,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "GET /suggestions": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 1470.17,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "GET /date-analysis": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 1130.18,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "POST /preview": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 766.38,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      }
+    },
+    "warm_cache_account_a_on_b": {
+      "GET /pipeline": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 1173.63,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "POST /pipeline": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 1876.63,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "POST /apply": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 806.21,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "GET /download-cleaned": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 893.18,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "GET /chart-data": {
+        "status_code": 403,
+        "is_403": true,
+        "ms": 1147.03,
+        "detail": "{\"detail\":\"Access denied: you do not own this dataset.\"}"
+      },
+      "GET /profile": {
+        "status_code": 200,
+        "is_403": false,
+        "ms": 15417.79,
+        "detail": "200 OK (LEAKED)"
+      },
+      "GET /suggestions": {
+        "status_code": 0,
+        "is_403": false,
+        "ms": 120015.28,
+        "detail": "ReadTimeout: HTTPConnectionPool(host='127.0.0.1', port=8014): Read timed out. (read timeout=120)"
+      },
+      "GET /date-analysis": {
+        "status_code": 200,
+        "is_403": false,
+        "ms": 9003.66,
+        "detail": "200 OK (LEAKED)"
+      },
+      "POST /preview": {
+        "status_code": 200,
+        "is_403": false,
+        "ms": 10813.17,
+        "detail": "200 OK (LEAKED)"
+      }
+    },
+    "background_5u_locust_iso": {
+      "[iso] GET /pipeline": {
+        "403": 1
+      },
+      "[iso] POST /pipeline": {
+        "403": 1
+      },
+      "[iso] POST /apply": {
+        "403": 1
+      },
+      "[iso] GET /download-cleaned": {
+        "403": 1
+      },
+      "[iso] GET /chart-data": {
+        "403": 1
+      }
+    }
+  }
+}
