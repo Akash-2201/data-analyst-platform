@@ -10,7 +10,7 @@
 - [x] STEP 4: Locust concurrency test (10k CSV; 1, 5, 10, 25, 50 simultaneous users; 2 test accounts from env tokens; light vs heavy contention)
 - [x] STEP 5: Cross-account 403 isolation check under load (Account A vs Account B datasets)
 - [x] STEP 6: Browser load timings for Review and Visualize tabs at 10k and 100k rows
-- [ ] OUTPUT: Final `LOAD_REPORT.md` + `git diff --stat`
+- [x] OUTPUT: Final `LOAD_REPORT.md` + `git diff --stat`
 
 ---
 
