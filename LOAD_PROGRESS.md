@@ -6,7 +6,7 @@
 ## Steps
 - [x] STEP 1: Audit endpoints (`async def` blocking work, upload size limits, per-request file re-reads)
 - [x] STEP 2: Generate messy CSVs (1k, 10k, 50k, 100k, 500k, 1M rows x 23 cols) and XLSX (up to 100k rows)
-- [ ] STEP 3: Single-request size benchmark (upload, profile, suggestions, preview, apply, export + peak memory, stop >120s or crash)
+- [x] STEP 3: Single-request size benchmark (upload, profile, suggestions, preview, apply, export + peak memory, stop >120s or crash)
 - [ ] STEP 4: Locust concurrency test (10k CSV; 1, 5, 10, 25, 50 simultaneous users; 2 test accounts from env tokens; light vs heavy contention)
 - [ ] STEP 5: Cross-account 403 isolation check under load (Account A vs Account B datasets)
 - [ ] STEP 6: Browser load timings for Review and Visualize tabs at 10k and 100k rows
@@ -70,3 +70,23 @@ Generated via `loadtest/generate_data.py` in `loadtest/data/` (gitignored):
 | XLSX | 10k | 10,000 | 23 | 1.09 | 2.89 |
 | XLSX | 50k | 50,000 | 23 | 5.44 | 13.21 |
 | XLSX | 100k | 100,000 | 23 | 10.87 | 27.18 |
+
+---
+
+## STEP 3: Single-Request Size Benchmark (`loadtest/step3_size_benchmark.py`)
+
+Environment: isolated `server_harness.py` (copied `test_local.db`, separate `storage_data`, mocked `google.genai.Client` -> 0 Gemini quota used, real Supabase auth via Account A JWT). Timeout threshold: 120 s (HTTP timeout 125 s).
+
+### CSV Series (port 8011, `server_pid=30916`)
+| Size | File MB | Upload (s) | Profile (s) | Suggestions (s / KB) | Preview (s / KB) | Apply (s) | Export CSV (s) | Export XLSX (s) | Peak RSS (MB) | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1k | 0.18 | 1.627 | 0.177 | 0.580 (279.3 KB) | 1.373 (120.5 KB) | 2.645 | 0.175 | 1.643 | 205.00 | PASS |
+| 10k | 1.81 | 0.776 | 0.397 | 2.076 (2,360.7 KB) | 9.630 (1,059.9 KB) | 23.448 | 0.326 | 10.912 | 695.42 | PASS |
+| 50k | 9.11 | 4.310 | 1.273 | 10.268 (11,550.3 KB) | 50.648 (5,309.0 KB) | **>125.962** | — | — | **1,980.16** | **STOPPED (`apply` >120s)** |
+
+### XLSX Series (port 8012, `server_pid=22696`)
+| Size | File MB | Upload (s) | Profile (s) | Suggestions (s / KB) | Preview (s / KB) | Apply (s) | Export CSV (s) | Export XLSX (s) | Peak RSS (MB) | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1k | 0.11 | 2.166 | 0.371 | 0.889 (275.7 KB) | 1.613 (120.5 KB) | 3.439 | 0.598 | 1.355 | 206.09 | PASS |
+| 10k | 1.09 | 3.838 | 0.452 | 2.273 (2,308.7 KB) | 9.583 (1,058.9 KB) | 26.421 | 1.387 | 10.878 | 695.82 | PASS |
+| 50k | 5.44 | 17.036 | 2.014 | 9.796 (11,546.5 KB) | 48.449 (5,307.2 KB) | **>125.849** | — | — | **2,031.03** | **STOPPED (`apply` >120s)** |

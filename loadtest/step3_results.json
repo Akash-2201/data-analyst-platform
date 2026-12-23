@@ -1,0 +1,444 @@
+{
+  "csv": [
+    {
+      "series": "csv",
+      "label": "1k",
+      "rows": 1000,
+      "file": "messy_1k.csv",
+      "file_mb": 0.18,
+      "rss_before_mb": 124.13,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 1.627,
+          "status": 200,
+          "peak_rss_mb": 143.46,
+          "process_hwm_mb": 143.94,
+          "error": null,
+          "dataset_id": "5b79cdae-989b-49a9-a980-6b1feafff6b2"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 0.177,
+          "status": 200,
+          "peak_rss_mb": 143.48,
+          "process_hwm_mb": 143.94,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 0.58,
+          "status": 200,
+          "peak_rss_mb": 146.22,
+          "process_hwm_mb": 148.01,
+          "error": null,
+          "payload_kb": 279.3,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 1.373,
+          "status": 200,
+          "peak_rss_mb": 168.8,
+          "process_hwm_mb": 169.36,
+          "error": null,
+          "payload_kb": 120.5
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 2.645,
+          "status": 200,
+          "peak_rss_mb": 181.1,
+          "process_hwm_mb": 183.39,
+          "error": null,
+          "cleaned_rows": 991,
+          "save_s": 0.183,
+          "apply_s": 2.462
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.175,
+          "status": 200,
+          "peak_rss_mb": 181.22,
+          "process_hwm_mb": 183.39,
+          "error": null,
+          "export_mb": 0.43
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 1.643,
+          "status": 200,
+          "peak_rss_mb": 205.0,
+          "process_hwm_mb": 205.0,
+          "error": null,
+          "export_mb": 0.25
+        }
+      },
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 205.0,
+      "rss_after_mb": 205.0
+    },
+    {
+      "series": "csv",
+      "label": "10k",
+      "rows": 10000,
+      "file": "messy_10k.csv",
+      "file_mb": 1.81,
+      "rss_before_mb": 205.0,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 0.776,
+          "status": 200,
+          "peak_rss_mb": 212.13,
+          "process_hwm_mb": 219.23,
+          "error": null,
+          "dataset_id": "4386b097-cc4d-4a24-95f0-0a23b9c53221"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 0.397,
+          "status": 200,
+          "peak_rss_mb": 205.32,
+          "process_hwm_mb": 219.23,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 2.076,
+          "status": 200,
+          "peak_rss_mb": 215.02,
+          "process_hwm_mb": 219.77,
+          "error": null,
+          "payload_kb": 2360.7,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 9.63,
+          "status": 200,
+          "peak_rss_mb": 421.35,
+          "process_hwm_mb": 421.86,
+          "error": null,
+          "payload_kb": 1059.9
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 23.448,
+          "status": 200,
+          "peak_rss_mb": 519.44,
+          "process_hwm_mb": 521.32,
+          "error": null,
+          "cleaned_rows": 9901,
+          "save_s": 0.263,
+          "apply_s": 23.184
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.326,
+          "status": 200,
+          "peak_rss_mb": 493.03,
+          "process_hwm_mb": 521.32,
+          "error": null,
+          "export_mb": 4.33
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 10.912,
+          "status": 200,
+          "peak_rss_mb": 695.42,
+          "process_hwm_mb": 695.42,
+          "error": null,
+          "export_mb": 2.43
+        }
+      },
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 695.42,
+      "rss_after_mb": 638.89
+    },
+    {
+      "series": "csv",
+      "label": "50k",
+      "rows": 50000,
+      "file": "messy_50k.csv",
+      "file_mb": 9.11,
+      "rss_before_mb": 638.89,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 4.31,
+          "status": 200,
+          "peak_rss_mb": 678.21,
+          "process_hwm_mb": 695.42,
+          "error": null,
+          "dataset_id": "ebcdb9d2-053f-4bf6-9a30-66f58e72f928"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 1.273,
+          "status": 200,
+          "peak_rss_mb": 653.89,
+          "process_hwm_mb": 695.42,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 10.268,
+          "status": 200,
+          "peak_rss_mb": 673.33,
+          "process_hwm_mb": 695.42,
+          "error": null,
+          "payload_kb": 11550.3,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 50.648,
+          "status": 200,
+          "peak_rss_mb": 1486.53,
+          "process_hwm_mb": 1488.85,
+          "error": null,
+          "payload_kb": 5309.0
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 125.962,
+          "status": null,
+          "peak_rss_mb": 1979.67,
+          "process_hwm_mb": 1980.16,
+          "error": "TIMEOUT (> 125s)"
+        }
+      },
+      "stopped_reason": "apply: TIMEOUT (> 125s)",
+      "server_traceback": "[harness] PID=30916 port=8011 db=C:\\Users\\j9698\\OneDrive\\Desktop\\data-analyst-platform\\data-analyst-platform\\loadtest\\runtime\\step3_8011.db storage=C:\\Users\\j9698\\OneDrive\\Desktop\\data-analyst-platform\\data-analyst-platform\\loadtest\\runtime\\step3_storage_8011 gemini_mock=ACTIVE",
+      "peak_rss_mb": 1980.16,
+      "rss_after_mb": 1782.11
+    }
+  ],
+  "xlsx": [
+    {
+      "series": "xlsx",
+      "label": "1k",
+      "rows": 1000,
+      "file": "messy_1k.xlsx",
+      "file_mb": 0.11,
+      "rss_before_mb": 123.88,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 2.166,
+          "status": 200,
+          "peak_rss_mb": 151.1,
+          "process_hwm_mb": 151.1,
+          "error": null,
+          "dataset_id": "7eaafe22-0ca9-45cc-a21d-da757e4d47aa"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 0.371,
+          "status": 200,
+          "peak_rss_mb": 151.39,
+          "process_hwm_mb": 151.39,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 0.889,
+          "status": 200,
+          "peak_rss_mb": 155.43,
+          "process_hwm_mb": 155.43,
+          "error": null,
+          "payload_kb": 275.7,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 1.613,
+          "status": 200,
+          "peak_rss_mb": 177.35,
+          "process_hwm_mb": 177.57,
+          "error": null,
+          "payload_kb": 120.5
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 3.439,
+          "status": 200,
+          "peak_rss_mb": 188.2,
+          "process_hwm_mb": 191.44,
+          "error": null,
+          "cleaned_rows": 991,
+          "save_s": 0.38,
+          "apply_s": 3.058
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.598,
+          "status": 200,
+          "peak_rss_mb": 187.73,
+          "process_hwm_mb": 191.44,
+          "error": null,
+          "export_mb": 0.43
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 1.355,
+          "status": 200,
+          "peak_rss_mb": 206.09,
+          "process_hwm_mb": 206.09,
+          "error": null,
+          "export_mb": 0.25
+        }
+      },
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 206.09,
+      "rss_after_mb": 206.09
+    },
+    {
+      "series": "xlsx",
+      "label": "10k",
+      "rows": 10000,
+      "file": "messy_10k.xlsx",
+      "file_mb": 1.09,
+      "rss_before_mb": 206.09,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 3.838,
+          "status": 200,
+          "peak_rss_mb": 221.74,
+          "process_hwm_mb": 224.48,
+          "error": null,
+          "dataset_id": "03db7f73-8afc-47f8-bc5c-c43bc4c2e309"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 0.452,
+          "status": 200,
+          "peak_rss_mb": 221.61,
+          "process_hwm_mb": 224.55,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 2.273,
+          "status": 200,
+          "peak_rss_mb": 226.03,
+          "process_hwm_mb": 229.84,
+          "error": null,
+          "payload_kb": 2308.7,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 9.583,
+          "status": 200,
+          "peak_rss_mb": 421.68,
+          "process_hwm_mb": 423.22,
+          "error": null,
+          "payload_kb": 1058.9
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 26.421,
+          "status": 200,
+          "peak_rss_mb": 520.63,
+          "process_hwm_mb": 521.49,
+          "error": null,
+          "cleaned_rows": 9901,
+          "save_s": 0.34,
+          "apply_s": 26.081
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 1.387,
+          "status": 200,
+          "peak_rss_mb": 496.39,
+          "process_hwm_mb": 521.49,
+          "error": null,
+          "export_mb": 4.33
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 10.878,
+          "status": 200,
+          "peak_rss_mb": 695.82,
+          "process_hwm_mb": 695.82,
+          "error": null,
+          "export_mb": 2.43
+        }
+      },
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 695.82,
+      "rss_after_mb": 642.07
+    },
+    {
+      "series": "xlsx",
+      "label": "50k",
+      "rows": 50000,
+      "file": "messy_50k.xlsx",
+      "file_mb": 5.44,
+      "rss_before_mb": 642.07,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 17.036,
+          "status": 200,
+          "peak_rss_mb": 749.08,
+          "process_hwm_mb": 757.66,
+          "error": null,
+          "dataset_id": "2249fb4b-c0ae-428f-9eff-005267bd9515"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 2.014,
+          "status": 200,
+          "peak_rss_mb": 741.48,
+          "process_hwm_mb": 757.66,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 9.796,
+          "status": 200,
+          "peak_rss_mb": 744.19,
+          "process_hwm_mb": 757.66,
+          "error": null,
+          "payload_kb": 11546.5,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 48.449,
+          "status": 200,
+          "peak_rss_mb": 1662.73,
+          "process_hwm_mb": 1665.86,
+          "error": null,
+          "payload_kb": 5307.2
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 125.849,
+          "status": null,
+          "peak_rss_mb": 2028.62,
+          "process_hwm_mb": 2031.03,
+          "error": "TIMEOUT (> 125s)"
+        }
+      },
+      "stopped_reason": "apply: TIMEOUT (> 125s)",
+      "server_traceback": "[harness] PID=22696 port=8012 db=C:\\Users\\j9698\\OneDrive\\Desktop\\data-analyst-platform\\data-analyst-platform\\loadtest\\runtime\\step3_8012.db storage=C:\\Users\\j9698\\OneDrive\\Desktop\\data-analyst-platform\\data-analyst-platform\\loadtest\\runtime\\step3_storage_8012 gemini_mock=ACTIVE",
+      "peak_rss_mb": 2031.03,
+      "rss_after_mb": 1841.94
+    }
+  ]
+}
