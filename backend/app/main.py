@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 from google import genai
 import numpy as np
 import pandas as pd
-from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
+from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.auth import AuthenticatedUser, get_current_user
@@ -115,6 +115,35 @@ def _verify_ownership(dataset: "Dataset", user: AuthenticatedUser) -> None:
     """Raise 403 if the dataset does not belong to the authenticated user."""
     if dataset.user_id != user.id:
         raise HTTPException(status_code=403, detail="Access denied: you do not own this dataset.")
+
+
+async def require_dataset_ownership(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> "Dataset | None":
+    """Verify the authenticated user owns the requested dataset before any DATASETS cache lookup."""
+    dataset_id = request.path_params.get("dataset_id")
+    if dataset_id is None:
+        dataset_id = request.query_params.get("dataset_id")
+    if dataset_id is None and request.method in ("POST", "PUT", "PATCH"):
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                dataset_id = body.get("dataset_id")
+        except Exception:
+            dataset_id = None
+
+    if not dataset_id:
+        if "dataset_id" in request.path_params:
+            raise HTTPException(status_code=404, detail="Dataset not found.")
+        return None
+
+    dataset = db.query(Dataset).filter(Dataset.id == str(dataset_id)).first()
+    if not dataset:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    _verify_ownership(dataset, user)
+    return dataset
 
 
 @app.on_event("startup")
@@ -216,13 +245,9 @@ async def upload_dataset(
 
 
 @app.get("/datasets/{dataset_id}/profile")
-def get_profile(dataset_id: str, db: Session = Depends(get_db), user: AuthenticatedUser = Depends(get_current_user)) -> dict[str, Any]:
+def get_profile(dataset_id: str, dataset: Dataset = Depends(require_dataset_ownership)) -> dict[str, Any]:
     df = DATASETS.get(dataset_id)
     if df is None:
-        dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-        if not dataset:
-            raise HTTPException(status_code=404, detail="Dataset not found.")
-        _verify_ownership(dataset, user)
         storage = get_storage()
         try:
             raw_bytes = storage.load(dataset.raw_storage_path)
@@ -235,12 +260,11 @@ def get_profile(dataset_id: str, db: Session = Depends(get_db), user: Authentica
 
 
 @app.get("/datasets/{dataset_id}/suggestions")
-def get_suggestions(dataset_id: str, db: Session = Depends(get_db), user: AuthenticatedUser = Depends(get_current_user)) -> JSONResponse:
+def get_suggestions(dataset_id: str, dataset: Dataset = Depends(require_dataset_ownership)) -> JSONResponse:
     try:
         df = DATASETS.get(dataset_id)
         if df is None:
-            profile = get_profile(dataset_id, db, user)
-            dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+            profile = get_profile(dataset_id, dataset)
             storage = get_storage()
             raw_bytes = storage.load(dataset.raw_storage_path)
             df = _parse_dataframe(dataset.filename, raw_bytes)
@@ -270,17 +294,12 @@ def get_date_column_analysis(
     reason: str = Query(""),
     output_format: str = Query("YYYY-MM-DD"),
     ambiguity_choices: str = Query(""),
-    db: Session = Depends(get_db),
-    user: AuthenticatedUser = Depends(get_current_user),
+    dataset: Dataset = Depends(require_dataset_ownership),
 ) -> JSONResponse:
     """Return summary counts, format groups, ambiguity info, and grouped/paginated Needs-attention items."""
     try:
         df = DATASETS.get(dataset_id)
         if df is None:
-            dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-            if not dataset:
-                raise HTTPException(status_code=404, detail="Dataset not found.")
-            _verify_ownership(dataset, user)
             storage = get_storage()
             try:
                 raw_bytes = storage.load(dataset.raw_storage_path)
@@ -324,16 +343,12 @@ def get_date_column_analysis(
 
 
 @app.get("/datasets/{dataset_id}/validation")
-def get_validation(dataset_id: str, db: Session = Depends(get_db), user: AuthenticatedUser = Depends(get_current_user)) -> dict[str, Any]:
+def get_validation(dataset_id: str, dataset: Dataset = Depends(require_dataset_ownership)) -> dict[str, Any]:
     """Run the centralised 47-type validation rules engine on every column."""
     from app.validation_rules import validate_column, detect_semantic_type, detect_dataset_level_issues
 
     df = DATASETS.get(dataset_id)
     if df is None:
-        dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-        if not dataset:
-            raise HTTPException(status_code=404, detail="Dataset not found.")
-        _verify_ownership(dataset, user)
         storage = get_storage()
         raw_bytes = storage.load(dataset.raw_storage_path)
         df = _parse_dataframe(dataset.filename, raw_bytes)
@@ -359,16 +374,12 @@ def get_validation(dataset_id: str, db: Session = Depends(get_db), user: Authent
 
 
 @app.get("/datasets/{dataset_id}/cross-column-validation")
-def get_cross_column_validation(dataset_id: str, db: Session = Depends(get_db), user: AuthenticatedUser = Depends(get_current_user)) -> dict[str, Any]:
+def get_cross_column_validation(dataset_id: str, dataset: Dataset = Depends(require_dataset_ownership)) -> dict[str, Any]:
     """Run cross-column validation rules (DOB↔Age, Start↔End, Qty×Price, etc.)."""
     from app.validation_rules import run_all_cross_column_validations
 
     df = DATASETS.get(dataset_id)
     if df is None:
-        dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-        if not dataset:
-            raise HTTPException(status_code=404, detail="Dataset not found.")
-        _verify_ownership(dataset, user)
         storage = get_storage()
         raw_bytes = storage.load(dataset.raw_storage_path)
         df = _parse_dataframe(dataset.filename, raw_bytes)
@@ -384,12 +395,8 @@ def get_cross_column_validation(dataset_id: str, db: Session = Depends(get_db), 
 @app.post("/datasets/{dataset_id}/pipeline")
 def save_pipeline(
     dataset_id: str, steps: list[StepSchema] | dict[str, Any] = Body(...), db: Session = Depends(get_db),
-    user: AuthenticatedUser = Depends(get_current_user),
+    dataset: Dataset = Depends(require_dataset_ownership),
 ) -> list[dict[str, Any]]:
-    dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-    if not dataset:
-        raise HTTPException(status_code=404, detail="Dataset not found.")
-    _verify_ownership(dataset, user)
 
     if isinstance(steps, dict):
         raw_list = steps.get("suggestions") or steps.get("steps") or []
@@ -428,11 +435,11 @@ def save_pipeline(
 
 
 @app.get("/datasets/{dataset_id}/pipeline")
-def get_pipeline(dataset_id: str, db: Session = Depends(get_db), user: AuthenticatedUser = Depends(get_current_user)) -> list[dict[str, Any]]:
-    dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-    if not dataset:
-        raise HTTPException(status_code=404, detail="Dataset not found.")
-    _verify_ownership(dataset, user)
+def get_pipeline(
+    dataset_id: str,
+    db: Session = Depends(get_db),
+    dataset: Dataset = Depends(require_dataset_ownership),
+) -> list[dict[str, Any]]:
 
     steps = (
         db.query(PipelineStep)
@@ -457,12 +464,8 @@ def get_pipeline(dataset_id: str, db: Session = Depends(get_db), user: Authentic
 @app.post("/datasets/{dataset_id}/apply")
 def apply_cleaning_pipeline(
     dataset_id: str, db: Session = Depends(get_db),
-    user: AuthenticatedUser = Depends(get_current_user),
+    dataset: Dataset = Depends(require_dataset_ownership),
 ) -> JSONResponse:
-    dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-    if not dataset:
-        raise HTTPException(status_code=404, detail="Dataset not found.")
-    _verify_ownership(dataset, user)
 
     steps = (
         db.query(PipelineStep)
@@ -517,8 +520,8 @@ def apply_cleaning_pipeline(
 
 @app.post("/datasets/{dataset_id}/preview")
 def preview_cleaning_pipeline(
-    dataset_id: str, steps: list[StepSchema] | dict[str, Any] = Body(...), db: Session = Depends(get_db),
-    user: AuthenticatedUser = Depends(get_current_user),
+    dataset_id: str, steps: list[StepSchema] | dict[str, Any] = Body(...),
+    dataset: Dataset = Depends(require_dataset_ownership),
 ) -> JSONResponse:
     """Dry-run the given steps in memory (no save, no DB write).
 
@@ -530,10 +533,6 @@ def preview_cleaning_pipeline(
         # Load the dataframe (prefer in-memory, else reload from storage)
         df = DATASETS.get(dataset_id)
         if df is None:
-            dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-            if not dataset:
-                raise HTTPException(status_code=404, detail="Dataset not found.")
-            _verify_ownership(dataset, user)
             storage = get_storage()
             try:
                 raw_bytes = storage.load(dataset.raw_storage_path)
@@ -699,15 +698,12 @@ def preview_cleaning_pipeline(
 def download_cleaned_dataset(
     dataset_id: str,
     format: str = Query("csv", pattern="^(csv|xlsx|log)$"),
-    db: Session = Depends(get_db),
-    user: AuthenticatedUser = Depends(get_current_user),
+    dataset: Dataset = Depends(require_dataset_ownership),
 ) -> Response:
-    dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-    if not dataset or not dataset.cleaned_storage_path:
+    if not dataset.cleaned_storage_path:
         raise HTTPException(
             status_code=404, detail="Cleaned dataset not available. Apply cleaning first."
         )
-    _verify_ownership(dataset, user)
 
     storage = get_storage()
     orig_filename = dataset.filename or "dataset.csv"
@@ -869,17 +865,12 @@ def get_chart_data(
     y: str | None = Query(None, description="Column name for Y axis (optional for count-based charts)"),
     agg: str = Query("count", regex="^(count|sum|mean)$"),
     use_cleaned: bool = Query(True, description="Prefer cleaned dataset if available"),
-    db: Session = Depends(get_db),
-    user: AuthenticatedUser = Depends(get_current_user),
+    dataset: Dataset = Depends(require_dataset_ownership),
 ) -> dict[str, Any]:
     """Return chart-ready aggregated data for the given dataset.
 
     Never modifies state — read-only endpoint.
     """
-    dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
-    if not dataset:
-        raise HTTPException(status_code=404, detail="Dataset not found.")
-    _verify_ownership(dataset, user)
 
     # --- Load the appropriate dataframe ---
     storage = get_storage()
@@ -1483,7 +1474,11 @@ def _build_chat_context(message: str, dataset_id: str, db: Session) -> str:
 
 
 @app.post("/chat")
-def chat_endpoint(req: ChatRequestSchema, db: Session = Depends(get_db)) -> dict[str, Any]:
+def chat_endpoint(
+    req: ChatRequestSchema,
+    db: Session = Depends(get_db),
+    dataset: Dataset | None = Depends(require_dataset_ownership),
+) -> dict[str, Any]:
     from google.genai import types as genai_types
 
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
