@@ -9,7 +9,7 @@
 - [x] STEP 3: Single-request size benchmark (upload, profile, suggestions, preview, apply, export + peak memory, stop >120s or crash)
 - [x] STEP 4: Locust concurrency test (10k CSV; 1, 5, 10, 25, 50 simultaneous users; 2 test accounts from env tokens; light vs heavy contention)
 - [x] STEP 5: Cross-account 403 isolation check under load (Account A vs Account B datasets)
-- [ ] STEP 6: Browser load timings for Review and Visualize tabs at 10k and 100k rows
+- [x] STEP 6: Browser load timings for Review and Visualize tabs at 10k and 100k rows
 - [ ] OUTPUT: Final `LOAD_REPORT.md` + `git diff --stat`
 
 ---
@@ -124,3 +124,14 @@ Account A accessing Account B's 10k datasets while 5-user Locust load is active:
     - `GET /date-analysis` → **200 OK (LEAKED)** (9,004 ms)
     - `POST /preview` → **200 OK (LEAKED)** (10,813 ms; also 3/3 `200` in Locust `u=10`)
     - `GET /suggestions` → bypassed 403 & executed (`ReadTimeout 120s` under 5u load; `200 OK (LEAKED)` in Locust `u=5`)
+
+---
+
+## STEP 6: Browser Load Timings (`loadtest/step6_runner.py` + `loadtest/step6_browser_timing.mjs`)
+
+Headless Chrome (`1440x900`) against Vite preview (`:5173`) and isolated backend (`:8000`, copied DB, separate storage, mocked Gemini, real Supabase Account A sign-in):
+
+| Size | Upload + Ledger (ms) | Suggestions + Review Render (ms) | `/suggestions` Payload | Total Review Tab (ms) | Expand 1st `Fix individual` (ms / rows) | Max `Fix individual` Count | Viz Tab Mount (ms) | Generate Dashboard 7 Tiles (ms) | Total Visualize Tab (ms) | Console Errors |
+|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| 10k CSV | 3,074.92 | 3,117.47 | 2.42 MB | **6,192.39** | 260.70 ms / 189 rows | 3,648 | 190.49 | 5,824.01 | **6,014.50** | 4 (`404`+3×`400`) |
+| 100k CSV | 6,429.28 | 18,863.15 | **23.58 MB** | **25,292.43** | 1,808.40 ms / 1,899 rows | **36,372** | 212.55 | 5,784.65 | **5,997.20** | 4 (`404`+3×`400`) |
