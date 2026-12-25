@@ -1,0 +1,14 @@
+row_id,column,old,new,rule,confidence,source,timestamp
+10,(row),exact_duplicate,removed,drop_duplicates,1.0,rule,2026-12-25T07:47:48Z
+0,Name,alice johnson,Alice Johnson,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+1,Name,BOB SMITH,Bob Smith,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+2,Name,  Charlie   Brown  ,Charlie Brown,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+4,Name,emma wilson,Emma Wilson,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+5,Name,FRANK MILLER,Frank Miller,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+6,Name,George 123 Martinez,George Martinez,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+8,Name,  Ian Taylor,Ian Taylor,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+9,Name,JULIA ROBERTS,Julia Roberts,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+11,Name,  kevin  white ,Kevin White,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+12,Name,LISA ANDERSON,Lisa Anderson,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+13,Name,mike brown,Mike Brown,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z
+14,Name,NANCY JONES,Nancy Jones,flag_invalid_name,1.0,rule,2026-12-25T07:47:48Z

@@ -1,0 +1,10 @@
+Name,Age,Gender,City,Department,Salary,Age_flag_invalid,Age_outlier
+Alice,28,MALE,Bengaluru,Marketing,72000,False,False
+Bob,35,male,bangalore,Marekting,58000,False,False
+Charlie,42,M,BANGALORE,Marketing,95000,False,False
+Diana,,FEMALE,Bengaluru,marketing,61000,True,False
+Eve,31,female,Banglore,Engineering,88000,False,False
+Frank,55,F,bengaluru,engineering,120000,False,True
+Grace,29,MALE,BENGALURU,Marketing,45000,False,False
+Heidi,33,male,bangalore,Marekting,79000,False,False
+Ivan,26,FEMALE,Bengaluru,HR,42000,False,False

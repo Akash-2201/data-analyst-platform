@@ -1,0 +1,35 @@
+row_id,column,old,new,rule,confidence,source,timestamp
+REC-1013,Purchase_Date,15/03/2026,2026-03-15,standardize_date_format,1.0,rule,2026-12-25T07:47:47Z
+REC-1023,Purchase_Date,"March 22, 2026",2026-03-22,standardize_date_format,1.0,rule,2026-12-25T07:47:47Z
+REC-1038,Purchase_Date,2026/04/10,2026-04-10,standardize_date_format,1.0,rule,2026-12-25T07:47:47Z
+REC-1049,Purchase_Date,not available,,standardize_date_format,1.0,rule,2026-12-25T07:47:47Z
+REC-1060,Purchase_Date,2026-15-45,,standardize_date_format,1.0,rule,2026-12-25T07:47:47Z
+REC-1010,(row),exact_duplicate,removed,drop_duplicates,1.0,rule,2026-12-25T07:47:47Z
+REC-1025,(row),exact_duplicate,removed,drop_duplicates,1.0,rule,2026-12-25T07:47:47Z
+REC-1050,(row),exact_duplicate,removed,drop_duplicates,1.0,rule,2026-12-25T07:47:47Z
+REC-1120,Record_ID,REC-1005,REC-1120,flag_invalid_id,1.0,rule,2026-12-25T07:47:47Z
+REC-1121,Record_ID,REC-1040,REC-1121,flag_invalid_id,1.0,rule,2026-12-25T07:47:47Z
+REC-1002,Customer_Name,  akash ,Akash,flag_invalid_name,1.0,rule,2026-12-25T07:47:47Z
+REC-1007,Customer_Name,RAVI,Ravi,flag_invalid_name,1.0,rule,2026-12-25T07:47:47Z
+REC-1019,Customer_Name,Priya123,Priya,flag_invalid_name,1.0,rule,2026-12-25T07:47:47Z
+REC-1034,Customer_Name,Ananya@,Ananya,flag_invalid_name,1.0,rule,2026-12-25T07:47:47Z
+REC-1092,Customer_Name,  Meera,Meera,flag_invalid_name,1.0,rule,2026-12-25T07:47:47Z
+REC-1004,Age,150,,flag_invalid_age,1.0,rule,2026-12-25T07:47:47Z
+REC-1016,Age,-5,,flag_invalid_age,1.0,rule,2026-12-25T07:47:47Z
+REC-1024,Age,Twenty,20,number_word_to_int,1.0,rule,2026-12-25T07:47:47Z
+REC-1011,Email,invalidemail,,flag_invalid_email,1.0,rule,2026-12-25T07:47:47Z
+REC-1022,Email,akash@@gmail.com,akash@gmail.com,flag_invalid_email,1.0,rule,2026-12-25T07:47:47Z
+REC-1039,Email,user.com,,flag_invalid_email,1.0,rule,2026-12-25T07:47:47Z
+REC-1090,Email, user90@example.com ,user90@example.com,flag_invalid_email,1.0,rule,2026-12-25T07:47:47Z
+REC-1009,Phone,12345,,flag_invalid_phone,1.0,rule,2026-12-25T07:47:47Z
+REC-1028,Phone,abc9876543,,flag_invalid_phone,1.0,rule,2026-12-25T07:47:47Z
+REC-1047,Phone,+91-98765-43210,9876543210,flag_invalid_phone,1.0,rule,2026-12-25T07:47:47Z
+REC-1046,Amount,N/A,,flag_missing,1.0,rule,2026-12-25T07:47:47Z
+REC-1030,Amount,-4500,,flag_invalid_currency,1.0,rule,2026-12-25T07:47:47Z
+REC-1065,Quantity,Ten,10,number_word_to_int,1.0,rule,2026-12-25T07:47:47Z
+REC-1080,Latitude,unknown,,flag_missing,1.0,rule,2026-12-25T07:47:47Z
+REC-1012,Latitude,123.456,,flag_invalid_latitude,1.0,rule,2026-12-25T07:47:47Z
+REC-1031,Latitude,-200,,flag_invalid_latitude,1.0,rule,2026-12-25T07:47:47Z
+REC-1081,Longitude,NA,,flag_missing,1.0,rule,2026-12-25T07:47:47Z
+REC-1036,Longitude,250.123,,flag_invalid_longitude,1.0,rule,2026-12-25T07:47:47Z
+REC-1048,Longitude,-500,,flag_invalid_longitude,1.0,rule,2026-12-25T07:47:47Z

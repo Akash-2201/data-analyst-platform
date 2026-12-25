@@ -1,0 +1,79 @@
+[
+  {
+    "label": "messy_project_120_xlsx",
+    "source_path": "backend\\tests\\cleaning_eval\\messy_project_testing_dataset_120_rows.xlsx",
+    "original_rows": 120,
+    "cleaned_rows": 117,
+    "cleaned_shape": [
+      117,
+      33
+    ],
+    "cleaning_log_count": 34
+  },
+  {
+    "label": "test_messy_v2_csv",
+    "source_path": "backend\\test_messy_v2.csv",
+    "original_rows": 9,
+    "cleaned_rows": 9,
+    "cleaned_shape": [
+      9,
+      8
+    ],
+    "cleaning_log_count": 1
+  },
+  {
+    "label": "test_messy_names_csv",
+    "source_path": "backend\\test_messy_names.csv",
+    "original_rows": 15,
+    "cleaned_rows": 14,
+    "cleaned_shape": [
+      14,
+      4
+    ],
+    "cleaning_log_count": 13
+  },
+  {
+    "label": "messy_1k_csv",
+    "source_path": "loadtest\\data\\messy_1k.csv",
+    "original_rows": 1000,
+    "cleaned_rows": 991,
+    "cleaned_shape": [
+      991,
+      68
+    ],
+    "cleaning_log_count": 4256
+  },
+  {
+    "label": "messy_1k_xlsx",
+    "source_path": "loadtest\\data\\messy_1k.xlsx",
+    "original_rows": 1000,
+    "cleaned_rows": 991,
+    "cleaned_shape": [
+      991,
+      68
+    ],
+    "cleaning_log_count": 4346
+  },
+  {
+    "label": "messy_10k_csv",
+    "source_path": "loadtest\\data\\messy_10k.csv",
+    "original_rows": 10000,
+    "cleaned_rows": 9901,
+    "cleaned_shape": [
+      9901,
+      68
+    ],
+    "cleaning_log_count": 43432
+  },
+  {
+    "label": "messy_10k_xlsx",
+    "source_path": "loadtest\\data\\messy_10k.xlsx",
+    "original_rows": 10000,
+    "cleaned_rows": 9901,
+    "cleaned_shape": [
+      9901,
+      68
+    ],
+    "cleaning_log_count": 43382
+  }
+]
