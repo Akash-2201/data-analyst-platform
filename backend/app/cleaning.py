@@ -1241,13 +1241,13 @@ def _safe_assign_column_values(
 
 
 def apply_pipeline(
-    df: pd.DataFrame, steps: list[Any]
+    df: pd.DataFrame, steps: list[Any], copy_df: bool = True
 ) -> tuple[pd.DataFrame, list[dict[str, Any]]]:
     """Execute a list of cleaning steps sequentially on a DataFrame and return (cleaned_df, log).
     Also attaches cell-level audit entries to cleaned_df.attrs['cleaning_log'].
     """
-    cleaned_df = df.copy()
-    original_index = set(df.index)
+    cleaned_df = df.copy() if copy_df else df
+    original_index = df.index.copy() if not copy_df else df.index
     original_cols = set(df.columns)
     log: list[dict[str, Any]] = []
     cell_log: list[dict[str, Any]] = []
@@ -1288,7 +1288,6 @@ def apply_pipeline(
             if (target_col and target_col in cleaned_df.columns)
             else None
         )
-        before_index = cleaned_df.index.copy() if action == "drop_duplicates" else None
 
         if action == "drop_duplicates":
             dup_mask = cleaned_df.duplicated(keep="first")
@@ -1304,17 +1303,17 @@ def apply_pipeline(
                         "source": step_source,
                         "timestamp": step_ts,
                     })
-            cleaned_df = cleaned_df.drop_duplicates()
+                cleaned_df.drop_duplicates(inplace=True)
         elif action == "drop_column":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                cleaned_df = cleaned_df.drop(columns=[col])
+                cleaned_df.drop(columns=[col], inplace=True)
         elif action == "drop_missing":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                cleaned_df = cleaned_df.dropna(subset=[col])
+                cleaned_df.dropna(subset=[col], inplace=True)
             else:
-                cleaned_df = cleaned_df.dropna()
+                cleaned_df.dropna(inplace=True)
         elif action == "fill_missing":
             col = params.get("column")
             strategy = params.get("strategy", "median")
@@ -2170,6 +2169,7 @@ def apply_pipeline(
 
         rows_after = len(cleaned_df)
         rows_affected = max(0, rows_before - rows_after)
+        del before_col_series
 
         log.append({
             "action": action,
@@ -2184,7 +2184,7 @@ def apply_pipeline(
         if c not in original_cols and ("_flag_" in c or c.endswith("_outlier")):
             try:
                 if not cleaned_df[c].fillna(False).astype(bool).any():
-                    cleaned_df = cleaned_df.drop(columns=[c])
+                    cleaned_df.drop(columns=[c], inplace=True)
             except Exception:
                 pass
 

@@ -7,7 +7,7 @@
 - [x] STEP 0: BASELINE (capture golden outputs for 7 inputs + cell-by-cell comparison script)
 - [x] STEP 1: MEASURE (profile suggestions, preview, apply at 10k rows; 10 slowest functions)
 - [x] STEP 2: FASTER PROCESSING (vectorize slow loops, unique-value mapping where safe, preserve text phones/Int64/real blanks)
-- [ ] STEP 3: LESS MEMORY (remove unnecessary DataFrame copies, cap DATASETS cache by memory, reload from storage on miss)
+- [x] STEP 3: LESS MEMORY (remove unnecessary DataFrame copies, cap DATASETS cache by memory, reload from storage on miss)
 - [ ] STEP 4: SEND LESS DATA (paginate suggestions row lists, flagged values, preview changes at 50/page; Apply all & edits survive page changes)
 - [ ] STEP 5: LOADING INDICATOR (spinner, elapsed time, approximate estimate, "Taking longer than expected", button disable, readable error)
 - [ ] FINAL EVIDENCE (loadtest steps 3, 4, 6 + 80k, 90k, 100k up to 600s, before/after table, golden, pytest, build, screenshots, git diff --stat, App.css 0 changes)
@@ -33,6 +33,13 @@
 - Precompiled hot regexes in `cleaning.py` and `validation_rules.py`, added `_to_clean_numeric_series`, replaced row-by-row `.at[idx, col]` loops in `apply_pipeline` with `(type(v), v)` memoized list passes + bulk column assignment (keeping `date_order` column-context and `flag_invalid_id` stateful/sequential), fixed O(N²) scan in `validate_name`, added `(type(v), v)` memoization to pure single-value validators in `validation_rules.py`, fast-pathed primitive types in `_to_json_safe`, and deduplicated `non_null.nunique()` in `profiling.py`.
 - 10k CSV timings after STEP 2: `upload=0.513s`, `suggestions=1.076s`, `preview=1.155s`, `apply=1.531s` (vs baseline Step 3 loadtest `suggestions=2.076s`, `preview=9.630s`, `apply=23.448s`).
 - Verified: 7/7 golden comparisons PASS (exact cells + dtypes), 74 pytest passed (2 skipped), `npm run build` passed.
+
+## STEP 3 Results
+- Added `copy_df: bool = True` to `apply_pipeline` so `apply_cleaning_pipeline` (which parses a fresh exclusive `df` from `raw_storage_path`) runs with `copy_df=False` and deletes `raw_bytes` and `df` immediately; replaced `drop_duplicates()`, `drop()`, `dropna()` with in-place equivalents, removed dead `before_index = cleaned_df.index.copy()`, and freed `before_col_series` after each step.
+- Eliminated double storage load + parse in `get_suggestions` on cache miss via shared `_get_or_load_raw_dataframe`, and removed unnecessary `.copy()` calls in `get_chart_data` and `preview_cleaning_pipeline` (only copies when `df` is shared from cache).
+- Replaced `DATASETS: dict` with `MemoryBoundedDatasetCache` (default 256 MiB via `DATASETS_MAX_BYTES`, LRU eviction by `memory_usage(deep=True)`).
+- Added `backend/tests/test_dataset_cache.py` proving memory-cap eviction and identical profile/suggestions/validation/preview results on storage reload.
+- Verified: 7/7 golden comparisons PASS, 75 pytest passed (2 skipped), `npm run build` passed.
 
 ## Golden Inputs
 1. `backend/tests/cleaning_eval/messy_project_testing_dataset_120_rows.xlsx`

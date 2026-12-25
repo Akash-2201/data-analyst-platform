@@ -12,6 +12,9 @@ import io
 import logging
 import math
 import os
+import threading
+from collections import OrderedDict
+from collections.abc import Iterator, MutableMapping
 from datetime import date, datetime
 from pathlib import Path
 import uuid
@@ -61,8 +64,88 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# In-memory dataset store, keyed by dataset_id. Fine for a single-user local MVP.
-DATASETS: dict[str, pd.DataFrame] = {}
+def _estimate_df_bytes(df: pd.DataFrame) -> int:
+    """Estimate memory footprint of a DataFrame in bytes."""
+    try:
+        return int(df.memory_usage(index=True, deep=True).sum())
+    except Exception:
+        return int(df.memory_usage(index=True, deep=False).sum())
+
+
+class MemoryBoundedDatasetCache(MutableMapping[str, pd.DataFrame]):
+    """Thread-safe LRU cache for DataFrames bounded by estimated memory bytes."""
+
+    def __init__(self, max_bytes: int | None = None) -> None:
+        default_cap = int(os.environ.get("DATASETS_MAX_BYTES", str(256 * 1024 * 1024)))
+        self.max_bytes: int = max_bytes if max_bytes is not None else default_cap
+        self._lock = threading.RLock()
+        self._entries: OrderedDict[str, tuple[pd.DataFrame, int]] = OrderedDict()
+        self._total_bytes: int = 0
+
+    @property
+    def current_bytes(self) -> int:
+        with self._lock:
+            return self._total_bytes
+
+    def set_max_bytes(self, max_bytes: int) -> None:
+        with self._lock:
+            self.max_bytes = max(0, int(max_bytes))
+            while self._entries and self._total_bytes > self.max_bytes:
+                _, (_, old_sz) = self._entries.popitem(last=False)
+                self._total_bytes -= old_sz
+
+    def __getitem__(self, key: str) -> pd.DataFrame:
+        with self._lock:
+            df, _ = self._entries[key]
+            self._entries.move_to_end(key)
+            return df
+
+    def get(self, key: str, default: Any = None) -> Any:
+        with self._lock:
+            item = self._entries.get(key)
+            if item is None:
+                return default
+            self._entries.move_to_end(key)
+            return item[0]
+
+    def __setitem__(self, key: str, value: pd.DataFrame) -> None:
+        size = _estimate_df_bytes(value)
+        with self._lock:
+            if key in self._entries:
+                _, old_sz = self._entries.pop(key)
+                self._total_bytes -= old_sz
+            if size > self.max_bytes:
+                # Evict everything so memory stays under cap; reload from storage on next access.
+                self._entries.clear()
+                self._total_bytes = 0
+                return
+            while self._entries and (self._total_bytes + size > self.max_bytes):
+                _, (_, old_sz) = self._entries.popitem(last=False)
+                self._total_bytes -= old_sz
+            self._entries[key] = (value, size)
+            self._total_bytes += size
+
+    def __delitem__(self, key: str) -> None:
+        with self._lock:
+            _, old_sz = self._entries.pop(key)
+            self._total_bytes -= old_sz
+
+    def __iter__(self) -> Iterator[str]:
+        with self._lock:
+            return iter(list(self._entries.keys()))
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._entries)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
+            self._total_bytes = 0
+
+
+# In-memory dataset store, keyed by dataset_id and capped by memory footprint.
+DATASETS: MemoryBoundedDatasetCache = MemoryBoundedDatasetCache()
 
 
 def _to_json_safe(obj: Any) -> Any:
@@ -235,6 +318,7 @@ async def upload_dataset(
 
     storage = get_storage()
     raw_path = storage.save(f"{dataset_id}_raw_{filename}", raw)
+    del raw
 
     dataset = Dataset(
         id=dataset_id,
@@ -249,33 +333,36 @@ async def upload_dataset(
     return {"dataset_id": dataset_id, "filename": filename, **report}
 
 
-@app.get("/datasets/{dataset_id}/profile")
-def get_profile(dataset_id: str, dataset: Dataset = Depends(require_dataset_ownership)) -> dict[str, Any]:
+def _get_or_load_raw_dataframe(dataset_id: str, dataset: Dataset) -> pd.DataFrame:
+    """Return cached DataFrame or load once from storage and cache it."""
     df = DATASETS.get(dataset_id)
     if df is None:
         storage = get_storage()
         try:
             raw_bytes = storage.load(dataset.raw_storage_path)
             df = _parse_dataframe(dataset.filename, raw_bytes)
+            del raw_bytes
             DATASETS[dataset_id] = df
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Raw dataset file not found in storage.") from exc
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"Could not load dataset: {exc}") from exc
+    return df
 
+
+@app.get("/datasets/{dataset_id}/profile")
+def get_profile(dataset_id: str, dataset: Dataset = Depends(require_dataset_ownership)) -> dict[str, Any]:
+    df = _get_or_load_raw_dataframe(dataset_id, dataset)
     return profile_dataframe(df)
 
 
 @app.get("/datasets/{dataset_id}/suggestions")
 def get_suggestions(dataset_id: str, dataset: Dataset = Depends(require_dataset_ownership)) -> JSONResponse:
     try:
-        df = DATASETS.get(dataset_id)
-        if df is None:
-            profile = get_profile(dataset_id, dataset)
-            storage = get_storage()
-            raw_bytes = storage.load(dataset.raw_storage_path)
-            df = _parse_dataframe(dataset.filename, raw_bytes)
-            DATASETS[dataset_id] = df
-        else:
-            profile = profile_dataframe(df)
+        df = _get_or_load_raw_dataframe(dataset_id, dataset)
+        profile = profile_dataframe(df)
 
         result = generate_ai_suggestions(df, profile)
         return JSONResponse(content=_to_json_safe(result))
@@ -489,16 +576,21 @@ def apply_cleaning_pipeline(
 
     try:
         df = _parse_dataframe(dataset.filename, raw_bytes)
-        cleaned_df, log = apply_pipeline(df, steps)
+        del raw_bytes
+        original_row_count = len(df)
+        cleaned_df, log = apply_pipeline(df, steps, copy_df=False)
+        del df
         cell_log = cleaned_df.attrs.pop("cleaning_log", [])
         cleaned_df.attrs.pop("date_preview_stats", None)
 
         cleaned_profile = _to_json_safe(profile_dataframe(cleaned_df))
         csv_bytes = cleaned_df.to_csv(index=False).encode("utf-8")
         cleaned_path = storage.save(f"{dataset_id}_cleaned.csv", csv_bytes)
+        del csv_bytes
 
         log_csv_bytes = cleaning_log_to_csv_bytes(cell_log)
         storage.save(f"{dataset_id}_cleaning_log.csv", log_csv_bytes)
+        del log_csv_bytes
 
         dataset.cleaned_storage_path = cleaned_path
         dataset.cleaned_profile_json = cleaned_profile
@@ -509,7 +601,7 @@ def apply_cleaning_pipeline(
         payload = _to_json_safe({
             "log": log,
             "cleaned_profile": cleaned_profile,
-            "original_row_count": len(df),
+            "original_row_count": original_row_count,
             "cleaned_row_count": len(cleaned_df),
             "cleaning_log_count": len(cell_log),
         })
@@ -538,11 +630,13 @@ def preview_cleaning_pipeline(
     try:
         # Load the dataframe (prefer in-memory, else reload from storage)
         df = DATASETS.get(dataset_id)
+        from_cache = df is not None
         if df is None:
             storage = get_storage()
             try:
                 raw_bytes = storage.load(dataset.raw_storage_path)
                 df = _parse_dataframe(dataset.filename, raw_bytes)
+                del raw_bytes
             except FileNotFoundError:
                 raise HTTPException(status_code=404, detail="Raw dataset file not found in storage.")
 
@@ -583,12 +677,12 @@ def preview_cleaning_pipeline(
 
         original_row_count = len(df)
 
-        # Run the pipeline in memory (apply_pipeline returns a copy)
+        # Run the pipeline in memory (copy only if df is shared via DATASETS cache)
         step_dicts = [
             {"action": s.action, "params": s.params or {}, "description": s.description, "severity": s.severity}
             for s in step_items
         ]
-        cleaned_df, log = apply_pipeline(df, step_dicts)
+        cleaned_df, log = apply_pipeline(df, step_dicts, copy_df=from_cache)
         cleaned_row_count = len(cleaned_df)
         cleaned_df.attrs.pop("cleaning_log", None)
         date_stats_map: dict[str, Any] = cleaned_df.attrs.pop("date_preview_stats", None) or {}
@@ -1064,8 +1158,7 @@ def get_chart_data(
             )
 
         if cat_col:
-            sub = df[[cat_col, num_col]].copy()
-            sub["_num"] = delta_series
+            sub = pd.DataFrame({cat_col: df[cat_col], "_num": delta_series})
             wf_grouped = sub.dropna(subset=["_num"]).groupby(cat_col)["_num"].sum().head(20)
             step_labels = [str(k) for k in wf_grouped.index]
             step_deltas = [round(float(v), 2) for v in wf_grouped.values]
@@ -1341,7 +1434,7 @@ def get_chart_data(
     # -----------------------------------------------------------------------
     # Drop rows where X-axis value is NaN/null — these would otherwise appear
     # as a literal "nan" category on the chart.
-    chart_df = df[df[x].notna()].copy() if x in df.columns else df.copy()
+    chart_df = df[df[x].notna()] if x in df.columns else df
 
     try:
         if agg == "count" or y is None:
