@@ -59,13 +59,35 @@ export async function listDatasets() {
   return res.json();
 }
 
-export async function getSuggestions(datasetId) {
+export async function getSuggestions(datasetId, page = 1, pageSize = 50) {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/datasets/${datasetId}/suggestions`, { headers });
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  const res = await fetch(`${API_BASE}/datasets/${datasetId}/suggestions?${params}`, { headers });
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.detail || `Failed to fetch suggestions (${res.status})`);
+  }
+
+  return res.json();
+}
+
+export async function getFlaggedValuesPage(datasetId, column, page = 1, pageSize = 50) {
+  const headers = await authHeaders();
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  if (column !== undefined && column !== null) {
+    params.set("column", String(column));
+  }
+  const res = await fetch(`${API_BASE}/datasets/${datasetId}/flagged-values?${params}`, { headers });
+
+  if (!res.ok) {
+    throw new Error(await _extractErrorMessage(res, `Failed to load flagged values (${res.status})`));
   }
 
   return res.json();
@@ -124,9 +146,15 @@ export async function applyPipeline(datasetId) {
   return res.json();
 }
 
-export async function previewPipeline(datasetId, steps) {
+export async function previewPipeline(datasetId, steps, options = {}) {
   const headers = await authHeaders({ "Content-Type": "application/json" });
-  const res = await fetch(`${API_BASE}/datasets/${datasetId}/preview`, {
+  const params = new URLSearchParams();
+  if (options.page !== undefined) params.set("page", String(options.page));
+  if (options.pageSize !== undefined) params.set("page_size", String(options.pageSize));
+  if (options.column !== undefined && options.column !== null) params.set("column", String(options.column));
+  const qs = params.toString();
+  const url = `${API_BASE}/datasets/${datasetId}/preview${qs ? `?${qs}` : ""}`;
+  const res = await fetch(url, {
     method: "POST",
     headers,
     body: JSON.stringify(steps),

@@ -4,6 +4,7 @@ import { jsPDF } from "jspdf";
 import {
   uploadDataset,
   getSuggestions,
+  getFlaggedValuesPage,
   savePipeline,
   applyPipeline,
   previewPipeline,
@@ -18,6 +19,7 @@ import AuthScreen from "./AuthScreen";
 import DataStreamBackground from "./DataStreamBackground";
 import ReactMarkdown from "react-markdown";
 import "./App.css";
+import "./Pagination.css";
 import {
   CHART_COLORS,
   CHART_GALLERY_TYPES,
@@ -574,10 +576,21 @@ function ChartBuilder({ datasetId, columns, onChartDataFetched }) {
 
 // ChartPanel & VisualizeWorkspace — moved to ChartComponents.jsx & VisualizeTab.jsx
 
-function PreviewPanel({ previewData, onConfirm, onCancel, loading }) {
+function PreviewPanel({ previewData, onConfirm, onCancel, loading, onPageColumnDiff }) {
   if (!previewData) return null;
 
   const { original_row_count, cleaned_row_count, column_diffs, step_log } = previewData;
+  const [pagingCol, setPagingCol] = useState(null);
+
+  const handleColPage = async (colName, nextPage) => {
+    if (!onPageColumnDiff) return;
+    setPagingCol(colName);
+    try {
+      await onPageColumnDiff(colName, nextPage);
+    } finally {
+      setPagingCol(null);
+    }
+  };
 
   return (
     <div className="preview-panel smooth-expand">
@@ -709,6 +722,44 @@ function PreviewPanel({ previewData, onConfirm, onCancel, loading }) {
                       </div>
                     )
                   )}
+                  {(() => {
+                    const totalChanges = diff.total_changes ?? 0;
+                    const page = diff.page ?? 1;
+                    const pageSize = diff.page_size ?? 50;
+                    const totalPages = diff.total_pages ?? 1;
+                    if (totalPages <= 1 && !diff.has_more && page <= 1) return null;
+                    const startRow = totalChanges === 0 ? 0 : (page - 1) * pageSize + 1;
+                    const endRow = Math.min(page * pageSize, totalChanges);
+                    const isBusy = pagingCol === diff.column;
+                    return (
+                      <div className="server-pagination-bar" data-testid={`preview-pagination-${diff.column}`}>
+                        <span>
+                          Showing {startRow.toLocaleString()}–{endRow.toLocaleString()} of {totalChanges.toLocaleString()} values
+                        </span>
+                        <div className="server-pagination-controls">
+                          <button
+                            type="button"
+                            className="server-pagination-btn"
+                            disabled={page <= 1 || isBusy}
+                            onClick={() => handleColPage(diff.column, page - 1)}
+                          >
+                            Prev
+                          </button>
+                          <span className="server-pagination-page-label">
+                            Page {page} / {totalPages}
+                          </span>
+                          <button
+                            type="button"
+                            className="server-pagination-btn"
+                            disabled={!diff.has_more || isBusy}
+                            onClick={() => handleColPage(diff.column, page + 1)}
+                          >
+                            Next
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
           </div>
@@ -1524,6 +1575,11 @@ function CategoricalReviewCard({
   onToggleStructural,
   manualOverrides = {},
   onSaveOverride,
+  manualDrafts = {},
+  onDraftChange,
+  applyAllActive = false,
+  onApplyAllFlagged,
+  datasetId = null,
 }) {
   const canonicalTargets = Array.from(
     new Set([
@@ -1754,9 +1810,11 @@ function CategoricalReviewCard({
             </div>
             {(() => {
               const extraFlagged = [];
+              let extraTotal = 0;
               extraIssues.forEach((s) => {
                 if (Array.isArray(s.flagged_values) && s.flagged_values.length > 0) {
                   extraFlagged.push(...s.flagged_values);
+                  extraTotal += (s.flagged_total ?? s.flagged_values.length);
                 } else if (s.params?.raw_value !== undefined) {
                   extraFlagged.push({
                     row_index: s.params.row_index,
@@ -1764,6 +1822,7 @@ function CategoricalReviewCard({
                     suggested_value: s.params.suggested_value,
                     reason: s.params.reason || s.description,
                   });
+                  extraTotal += 1;
                 }
               });
               if (extraFlagged.length > 0) {
@@ -1772,8 +1831,14 @@ function CategoricalReviewCard({
                     <FixIndividualValuesSection
                       column={column}
                       flaggedItems={extraFlagged}
+                      flaggedTotal={extraTotal}
                       manualOverrides={manualOverrides}
                       onSaveOverride={onSaveOverride}
+                      drafts={manualDrafts}
+                      onDraftChange={onDraftChange}
+                      applyAllActive={applyAllActive}
+                      onApplyAllFlagged={onApplyAllFlagged}
+                      datasetId={datasetId}
                     />
                   </div>
                 );
@@ -1807,8 +1872,13 @@ function CleanColumnCard({ column, inferredType }) {
 function FixIndividualValuesSection({
   column,
   flaggedItems = [],
+  flaggedTotal = null,
   manualOverrides = {},
   onSaveOverride,
+  drafts: liftedDrafts = null,
+  onDraftChange = null,
+  applyAllActive = false,
+  onApplyAllFlagged = null,
   isDateColumn = false,
   datasetId = null,
   dateOutputFormat = "YYYY-MM-DD",
@@ -1817,9 +1887,49 @@ function FixIndividualValuesSection({
   onSetDateOverride = null,
   onResolveAllRemainingBlank = null,
 }) {
+  const PAGE_SIZE = 50;
   const [isOpen, setIsOpen] = useState(false);
-  const [drafts, setDrafts] = useState({});
+  const [localDrafts, setLocalDrafts] = useState({});
   const [appliedKeys, setAppliedKeys] = useState(new Set());
+  const [page, setPage] = useState(1);
+  const [pagedItems, setPagedItems] = useState(flaggedItems.slice(0, PAGE_SIZE));
+  const [serverTotal, setServerTotal] = useState(flaggedTotal ?? flaggedItems.length);
+  const [pageLoading, setPageLoading] = useState(false);
+  const [pageError, setPageError] = useState(null);
+
+  const drafts = liftedDrafts || localDrafts;
+  const effectiveTotal = serverTotal ?? flaggedTotal ?? flaggedItems.length;
+  const totalPages = Math.max(1, Math.ceil(effectiveTotal / PAGE_SIZE));
+
+  useEffect(() => {
+    setPage(1);
+    setPagedItems(flaggedItems.slice(0, PAGE_SIZE));
+    setServerTotal(flaggedTotal ?? flaggedItems.length);
+  }, [column, flaggedItems, flaggedTotal]);
+
+  const loadPage = async (nextPage) => {
+    if (nextPage < 1 || nextPage > totalPages) return;
+    if (!datasetId) {
+      setPage(nextPage);
+      const start = (nextPage - 1) * PAGE_SIZE;
+      setPagedItems(flaggedItems.slice(start, start + PAGE_SIZE));
+      return;
+    }
+    setPageLoading(true);
+    setPageError(null);
+    try {
+      const resp = await getFlaggedValuesPage(datasetId, column, nextPage, PAGE_SIZE);
+      setPage(resp.page || nextPage);
+      setPagedItems(resp.items || []);
+      if (typeof resp.total === "number") {
+        setServerTotal(resp.total);
+      }
+    } catch (err) {
+      setPageError(err?.message || "Failed to load page");
+    } finally {
+      setPageLoading(false);
+    }
+  };
 
   if (isDateColumn && datasetId) {
     return (
@@ -1847,7 +1957,7 @@ function FixIndividualValuesSection({
             >
               <polyline points="9 18 15 12 9 6" />
             </svg>
-            Fix flagged dates ({flaggedItems.length})
+            Fix flagged dates ({effectiveTotal.toLocaleString()})
           </span>
         </button>
         {isOpen && (
@@ -1871,11 +1981,15 @@ function FixIndividualValuesSection({
   if (!flaggedItems || flaggedItems.length === 0) return null;
 
   const handleDraftChange = (key, val) => {
-    setDrafts((prev) => ({ ...prev, [key]: val }));
+    if (onDraftChange) {
+      onDraftChange(column, key, val);
+    } else {
+      setLocalDrafts((prev) => ({ ...prev, [key]: val }));
+    }
   };
 
   const handleApplyRow = (key) => {
-    const item = flaggedItems.find(
+    const item = pagedItems.find(
       (f) =>
         (f.row_index !== undefined ? String(f.row_index) : String(f.raw_value)) ===
         String(key)
@@ -1883,7 +1997,7 @@ function FixIndividualValuesSection({
     const val =
       drafts[key] !== undefined
         ? drafts[key]
-        : item?.suggested_value !== undefined
+        : item?.suggested_value !== undefined && item?.suggested_value !== null
           ? String(item.suggested_value)
           : "";
     if (onSaveOverride) {
@@ -1893,14 +2007,26 @@ function FixIndividualValuesSection({
   };
 
   const handleApplyAll = () => {
+    if (onApplyAllFlagged) {
+      onApplyAllFlagged(column, effectiveTotal, drafts, pagedItems);
+      setAppliedKeys((prev) => {
+        const next = new Set(prev);
+        pagedItems.forEach((f) => {
+          const key = f.row_index !== undefined ? String(f.row_index) : String(f.raw_value);
+          next.add(key);
+        });
+        return next;
+      });
+      return;
+    }
     const overrides = {};
-    flaggedItems.forEach((f) => {
+    pagedItems.forEach((f) => {
       const key =
         f.row_index !== undefined ? String(f.row_index) : String(f.raw_value);
       overrides[key] =
         drafts[key] !== undefined
           ? drafts[key]
-          : f.suggested_value !== undefined
+          : f.suggested_value !== undefined && f.suggested_value !== null
             ? String(f.suggested_value)
             : "";
     });
@@ -1910,7 +2036,9 @@ function FixIndividualValuesSection({
     setAppliedKeys(new Set(Object.keys(overrides)));
   };
 
-  const appliedCount = Object.keys(manualOverrides).length;
+  const appliedCount = applyAllActive ? effectiveTotal : Object.keys(manualOverrides).length;
+  const startRow = effectiveTotal === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const endRow = Math.min((page - 1) * PAGE_SIZE + pagedItems.length, effectiveTotal);
 
   return (
     <div className="fix-individual-container">
@@ -1937,17 +2065,20 @@ function FixIndividualValuesSection({
           >
             <polyline points="9 18 15 12 9 6" />
           </svg>
-          Fix individual values ({flaggedItems.length})
+          Fix individual values ({effectiveTotal.toLocaleString()})
         </span>
         {appliedCount > 0 && (
           <span className="fix-applied-badge">
-            {appliedCount} fix{appliedCount !== 1 ? "es" : ""} staged
+            {applyAllActive
+              ? `All ${effectiveTotal.toLocaleString()} fixes staged`
+              : `${appliedCount.toLocaleString()} fix${appliedCount !== 1 ? "es" : ""} staged`}
           </span>
         )}
       </button>
 
       {isOpen && (
         <div className="fix-individual-body">
+          {pageError && <div className="error-banner" style={{ marginBottom: 8 }}>{pageError}</div>}
           <div className="fix-individual-table">
             <div className="fix-table-header">
               <span>Raw Value</span>
@@ -1956,7 +2087,7 @@ function FixIndividualValuesSection({
               <span>Suggested / New Value</span>
               <span>Action</span>
             </div>
-            {flaggedItems.map((item, idx) => {
+            {pagedItems.map((item, idx) => {
               const key =
                 item.row_index !== undefined
                   ? String(item.row_index)
@@ -1966,14 +2097,16 @@ function FixIndividualValuesSection({
                   ? drafts[key]
                   : manualOverrides[key] !== undefined
                     ? manualOverrides[key]
-                    : item.suggested_value !== undefined
+                    : item.suggested_value !== undefined && item.suggested_value !== null
                       ? String(item.suggested_value)
                       : String(item.raw_value || "");
               const isApplied =
-                manualOverrides[key] !== undefined || appliedKeys.has(key);
+                applyAllActive ||
+                manualOverrides[key] !== undefined ||
+                appliedKeys.has(key);
 
               return (
-                <div className="fix-table-row" key={idx}>
+                <div className="fix-table-row" key={key + "_" + idx}>
                   <div className="fix-td-raw">
                     <span className="fix-raw-chip" title={String(item.raw_value)}>
                       {String(item.raw_value)}
@@ -2020,14 +2153,44 @@ function FixIndividualValuesSection({
               );
             })}
           </div>
-          {flaggedItems.length > 1 && (
+          {totalPages > 1 && (
+            <div className="server-pagination-bar" data-testid={`flagged-pagination-${column}`}>
+              <span>
+                Showing {startRow.toLocaleString()}–{endRow.toLocaleString()} of {effectiveTotal.toLocaleString()}
+              </span>
+              <div className="server-pagination-controls">
+                <button
+                  type="button"
+                  className="server-pagination-btn"
+                  disabled={page <= 1 || pageLoading}
+                  onClick={() => loadPage(page - 1)}
+                >
+                  Prev
+                </button>
+                <span className="server-pagination-page-label">
+                  Page {page} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  className="server-pagination-btn"
+                  disabled={page >= totalPages || pageLoading}
+                  onClick={() => loadPage(page + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+          {effectiveTotal > 1 && (
             <div className="fix-individual-footer">
               <button
                 type="button"
                 className="fix-apply-all-btn"
                 onClick={handleApplyAll}
               >
-                Apply All {flaggedItems.length} Fixes
+                {applyAllActive
+                  ? `✓ Applied All ${effectiveTotal.toLocaleString()} Fixes`
+                  : `Apply All ${effectiveTotal.toLocaleString()} Fixes`}
               </button>
             </div>
           )}
@@ -2045,12 +2208,18 @@ function ColumnStructuralCard({
   onToggle,
   manualOverrides = {},
   onSaveOverride,
+  manualDrafts = {},
+  onDraftChange,
+  applyAllActive = false,
+  onApplyAllFlagged,
   datasetId = null,
 }) {
   const flaggedItems = [];
+  let flaggedTotal = 0;
   issues.forEach((s) => {
     if (Array.isArray(s.flagged_values) && s.flagged_values.length > 0) {
       flaggedItems.push(...s.flagged_values);
+      flaggedTotal += (s.flagged_total ?? s.flagged_values.length);
     } else if (s.params?.raw_value !== undefined) {
       flaggedItems.push({
         row_index: s.params.row_index,
@@ -2058,6 +2227,7 @@ function ColumnStructuralCard({
         suggested_value: s.params.suggested_value,
         reason: s.params.reason || s.description,
       });
+      flaggedTotal += 1;
     }
   });
 
@@ -2102,8 +2272,13 @@ function ColumnStructuralCard({
             <FixIndividualValuesSection
               column={column}
               flaggedItems={flaggedItems}
+              flaggedTotal={flaggedTotal}
               manualOverrides={manualOverrides}
               onSaveOverride={onSaveOverride}
+              drafts={manualDrafts}
+              onDraftChange={onDraftChange}
+              applyAllActive={applyAllActive}
+              onApplyAllFlagged={onApplyAllFlagged}
               isDateColumn={["date", "datetime", "dob"].includes(String(inferredType || "").toLowerCase())}
               datasetId={datasetId}
             />
@@ -2210,6 +2385,9 @@ export default function App() {
 
   // Per-column manual value overrides: { [columnName]: { [rowIndexOrRaw]: newValue } }
   const [manualValueOverrides, setManualValueOverrides] = useState({});
+  const [manualOverrideDrafts, setManualOverrideDrafts] = useState({});
+  const [applyAllFlaggedColumns, setApplyAllFlaggedColumns] = useState({});
+  const [previewSteps, setPreviewSteps] = useState([]);
 
   // Check for existing session on mount and listen for auth changes
   useEffect(() => {
@@ -2281,6 +2459,9 @@ export default function App() {
     setDatasetIssues([]);
     setManualMappings({});
     setManualValueOverrides({});
+    setManualOverrideDrafts({});
+    setApplyAllFlaggedColumns({});
+    setPreviewSteps([]);
     setCasePreferences({});
     setDateFormatPreferences({});
     setApplyDateFormatToAll(false);
@@ -2390,6 +2571,9 @@ export default function App() {
       setConfirmedAmbiguousDates({});
       setDateValueOverrides({});
       setDateResolveRemainingBlank({});
+      setManualValueOverrides({});
+      setManualOverrideDrafts({});
+      setApplyAllFlaggedColumns({});
       setSelectedStructuralIds(structDefaults);
     } catch (err) {
       setCleaningError(`Could not load suggestions: ${err.message}`);
@@ -2515,6 +2699,36 @@ export default function App() {
         ...(prev[column] || {}),
         ...overridesForCol,
       },
+    }));
+  };
+
+  const handleDraftChange = (column, key, val) => {
+    setManualOverrideDrafts((prev) => ({
+      ...prev,
+      [column]: {
+        ...(prev[column] || {}),
+        [key]: val,
+      },
+    }));
+  };
+
+  const handleApplyAllFlagged = (column, totalCount, draftsForCol = {}) => {
+    const cleanDrafts = {};
+    Object.entries(draftsForCol || {}).forEach(([k, v]) => {
+      if (v !== undefined) cleanDrafts[k] = v;
+    });
+    if (Object.keys(cleanDrafts).length > 0) {
+      setManualValueOverrides((prev) => ({
+        ...prev,
+        [column]: {
+          ...(prev[column] || {}),
+          ...cleanDrafts,
+        },
+      }));
+    }
+    setApplyAllFlaggedColumns((prev) => ({
+      ...prev,
+      [column]: totalCount || true,
     }));
   };
 
@@ -2650,19 +2864,32 @@ export default function App() {
       }
     });
 
-    // 3. Manual value overrides (Phase 6)
-    Object.entries(manualValueOverrides).forEach(([col, overrides]) => {
+    // 3. Manual value overrides (Phase 6, including Apply All over unloaded rows)
+    const manualCols = new Set([
+      ...Object.keys(manualValueOverrides),
+      ...Object.keys(applyAllFlaggedColumns).filter((c) => Boolean(applyAllFlaggedColumns[c])),
+    ]);
+    manualCols.forEach((col) => {
+      const overrides = manualValueOverrides[col] || {};
+      const applyAllCount = applyAllFlaggedColumns[col];
       const cleanOverrides = {};
       Object.entries(overrides).forEach(([k, v]) => {
         if (v !== undefined && v !== null && String(v).trim() !== "") {
           cleanOverrides[k] = v;
         }
       });
-      if (Object.keys(cleanOverrides).length > 0) {
+      if (Object.keys(cleanOverrides).length > 0 || applyAllCount) {
+        const countLabel = applyAllCount
+          ? `${applyAllCount} value(s)`
+          : `${Object.keys(cleanOverrides).length} value(s)`;
         steps.push({
           action: "manual_value_override",
-          params: { column: col, overrides: cleanOverrides },
-          description: `Manual value override on '${col}' (${Object.keys(cleanOverrides).length} value(s))`,
+          params: {
+            column: col,
+            overrides: cleanOverrides,
+            ...(applyAllCount ? { apply_all_suggested: true } : {}),
+          },
+          description: `Manual value override on '${col}' (${countLabel})`,
           severity: "medium",
         });
       }
@@ -2684,7 +2911,8 @@ export default function App() {
         setCleaningError("No modifications or fixes are currently selected to preview.");
         return;
       }
-      const preview = await previewPipeline(report.dataset_id, steps);
+      setPreviewSteps(steps);
+      const preview = await previewPipeline(report.dataset_id, steps, { page: 1, pageSize: 50 });
       setPreviewData(preview);
     } catch (err) {
       const msg = err?.message || "Unexpected error";
@@ -2694,8 +2922,29 @@ export default function App() {
     }
   };
 
+  const handlePageColumnDiff = async (column, nextPage) => {
+    if (!report?.dataset_id || !previewSteps || previewSteps.length === 0) return;
+    const paged = await previewPipeline(report.dataset_id, previewSteps, {
+      page: nextPage,
+      pageSize: 50,
+      column,
+    });
+    const updatedDiff = (paged.column_diffs || []).find((d) => d.column === column);
+    if (!updatedDiff) return;
+    setPreviewData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        column_diffs: (prev.column_diffs || []).map((d) =>
+          d.column === column ? updatedDiff : d
+        ),
+      };
+    });
+  };
+
   const handleChatPreviewAction = (previewResult, steps) => {
     setChatPendingSteps(steps);
+    setPreviewSteps(steps);
     setPreviewData(previewResult);
     setCleaningError(null);
   };
@@ -2747,6 +2996,9 @@ export default function App() {
     setDatasetIssues([]);
     setManualMappings({});
     setManualValueOverrides({});
+    setManualOverrideDrafts({});
+    setApplyAllFlaggedColumns({});
+    setPreviewSteps([]);
     setCasePreferences({});
     setDateFormatPreferences({});
     setApplyDateFormatToAll(false);
@@ -2773,9 +3025,21 @@ export default function App() {
     );
   }, 0);
 
-  const totalManualOverrides = Object.values(manualValueOverrides).reduce((acc, colOverrides) => {
-    return acc + Object.keys(colOverrides || {}).length;
-  }, 0);
+  const totalManualOverrides = (() => {
+    const cols = new Set([
+      ...Object.keys(manualValueOverrides),
+      ...Object.keys(applyAllFlaggedColumns).filter((c) => Boolean(applyAllFlaggedColumns[c])),
+    ]);
+    let sum = 0;
+    cols.forEach((c) => {
+      if (typeof applyAllFlaggedColumns[c] === "number") {
+        sum += applyAllFlaggedColumns[c];
+      } else {
+        sum += Object.keys(manualValueOverrides[c] || {}).length;
+      }
+    });
+    return sum;
+  })();
 
   const totalCaseChanges = Object.values(casePreferences).filter((v) => v && v !== "keep").length;
 
@@ -3107,6 +3371,11 @@ export default function App() {
                           onToggleStructural={toggleStructuralSuggestion}
                           manualOverrides={manualValueOverrides[col.name] || {}}
                           onSaveOverride={handleSaveOverride}
+                          manualDrafts={manualOverrideDrafts[col.name] || {}}
+                          onDraftChange={handleDraftChange}
+                          applyAllActive={Boolean(applyAllFlaggedColumns[col.name])}
+                          onApplyAllFlagged={handleApplyAllFlagged}
+                          datasetId={displayReport.dataset_id}
                         />
                       );
                     }
@@ -3122,6 +3391,10 @@ export default function App() {
                         onToggle={toggleStructuralSuggestion}
                         manualOverrides={manualValueOverrides[col.name] || {}}
                         onSaveOverride={handleSaveOverride}
+                        manualDrafts={manualOverrideDrafts[col.name] || {}}
+                        onDraftChange={handleDraftChange}
+                        applyAllActive={Boolean(applyAllFlaggedColumns[col.name])}
+                        onApplyAllFlagged={handleApplyAllFlagged}
                         datasetId={displayReport.dataset_id}
                       />
                     );
@@ -3179,6 +3452,7 @@ export default function App() {
                   onConfirm={handleConfirmApply}
                   onCancel={() => { setPreviewData(null); setChatPendingSteps(null); }}
                   loading={cleaningLoading}
+                  onPageColumnDiff={handlePageColumnDiff}
                 />
               )}
             </div>

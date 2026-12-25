@@ -8,7 +8,9 @@ download cleaned CSV/Excel results, and handle chat/settings endpoints.
 
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import logging
 import math
 import os
@@ -146,6 +148,40 @@ class MemoryBoundedDatasetCache(MutableMapping[str, pd.DataFrame]):
 
 # In-memory dataset store, keyed by dataset_id and capped by memory footprint.
 DATASETS: MemoryBoundedDatasetCache = MemoryBoundedDatasetCache()
+
+
+class _BoundedLRUDict:
+    """Small thread-safe LRU cache for paginated suggestions/preview snapshots."""
+
+    def __init__(self, max_items: int = 16) -> None:
+        self.max_items = max_items
+        self._lock = threading.RLock()
+        self._data: OrderedDict[Any, Any] = OrderedDict()
+
+    def get(self, key: Any) -> Any:
+        with self._lock:
+            if key not in self._data:
+                return None
+            self._data.move_to_end(key)
+            return self._data[key]
+
+    def set(self, key: Any, value: Any) -> None:
+        with self._lock:
+            if key in self._data:
+                self._data.pop(key)
+            elif len(self._data) >= self.max_items:
+                self._data.popitem(last=False)
+            self._data[key] = value
+
+    def invalidate_dataset(self, dataset_id: str) -> None:
+        with self._lock:
+            keys = [k for k in self._data if (isinstance(k, tuple) and k[0] == dataset_id) or k == dataset_id]
+            for k in keys:
+                self._data.pop(k, None)
+
+
+_SUGGESTIONS_CACHE = _BoundedLRUDict(max_items=16)
+_PREVIEW_CACHE = _BoundedLRUDict(max_items=16)
 
 
 def _to_json_safe(obj: Any) -> Any:
@@ -358,14 +394,87 @@ def get_profile(dataset_id: str, dataset: Dataset = Depends(require_dataset_owne
     return profile_dataframe(df)
 
 
-@app.get("/datasets/{dataset_id}/suggestions")
-def get_suggestions(dataset_id: str, dataset: Dataset = Depends(require_dataset_ownership)) -> JSONResponse:
-    try:
-        df = _get_or_load_raw_dataframe(dataset_id, dataset)
-        profile = profile_dataframe(df)
+def _get_or_create_suggestions(dataset_id: str, dataset: Dataset) -> dict[str, Any]:
+    df = _get_or_load_raw_dataframe(dataset_id, dataset)
+    cache_key = (dataset_id, id(df))
+    cached = _SUGGESTIONS_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    profile = profile_dataframe(df)
+    result = _to_json_safe(generate_ai_suggestions(df, profile))
+    _SUGGESTIONS_CACHE.set(cache_key, result)
+    return result
 
-        result = generate_ai_suggestions(df, profile)
-        return JSONResponse(content=_to_json_safe(result))
+
+def _paginate_issue_dict(iss: dict[str, Any], page: int, page_size: int) -> tuple[dict[str, Any], int, int]:
+    """Return a shallow copy of an issue with flagged_values paginated (if present)."""
+    fv = iss.get("flagged_values")
+    if not isinstance(fv, list):
+        return iss, 0, 1
+    total = len(fv)
+    total_pages = max(1, math.ceil(total / page_size))
+    start = (page - 1) * page_size
+    end = start + page_size
+    copy_iss = dict(iss)
+    copy_iss["flagged_values"] = fv[start:end]
+    copy_iss["flagged_total"] = total
+    copy_iss["flagged_page"] = page
+    copy_iss["flagged_page_size"] = page_size
+    copy_iss["flagged_total_pages"] = total_pages
+    copy_iss["has_more_flagged"] = end < total
+    return copy_iss, total, total_pages
+
+
+def _paginate_suggestions_payload(full_result: dict[str, Any], page: int, page_size: int) -> dict[str, Any]:
+    max_total = 0
+    max_pages = 1
+    paged_ds_issues = []
+    for iss in full_result.get("dataset_issues") or []:
+        p_iss, tot, tp = _paginate_issue_dict(iss, page, page_size)
+        paged_ds_issues.append(p_iss)
+        max_total = max(max_total, tot)
+        max_pages = max(max_pages, tp)
+
+    paged_col_results = []
+    flat_suggestions = list(paged_ds_issues)
+    for cr in full_result.get("column_results") or []:
+        cr_copy = dict(cr)
+        paged_issues = []
+        for iss in cr.get("issues") or []:
+            p_iss, tot, tp = _paginate_issue_dict(iss, page, page_size)
+            paged_issues.append(p_iss)
+            max_total = max(max_total, tot)
+            max_pages = max(max_pages, tp)
+        cr_copy["issues"] = paged_issues
+        paged_col_results.append(cr_copy)
+        flat_suggestions.extend(paged_issues)
+
+    return {
+        "column_results": paged_col_results,
+        "dataset_issues": paged_ds_issues,
+        "general_notes": full_result.get("general_notes") or [],
+        "source": full_result.get("source"),
+        "suggestions": flat_suggestions,
+        "pagination": {
+            "page": page,
+            "page_size": page_size,
+            "max_flagged_total": max_total,
+            "max_flagged_pages": max_pages,
+        },
+    }
+
+
+@app.get("/datasets/{dataset_id}/suggestions")
+def get_suggestions(
+    dataset_id: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=500),
+    dataset: Dataset = Depends(require_dataset_ownership),
+) -> JSONResponse:
+    try:
+        full_result = _get_or_create_suggestions(dataset_id, dataset)
+        paged = _paginate_suggestions_payload(full_result, page, page_size)
+        return JSONResponse(content=paged)
     except HTTPException:
         raise
     except Exception as exc:
@@ -376,12 +485,62 @@ def get_suggestions(dataset_id: str, dataset: Dataset = Depends(require_dataset_
         ) from exc
 
 
+@app.get("/datasets/{dataset_id}/flagged-values")
+def get_flagged_values_page(
+    dataset_id: str,
+    column: str | None = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=500),
+    dataset: Dataset = Depends(require_dataset_ownership),
+) -> JSONResponse:
+    """Return paginated flagged_values (50/page by default) for a column or dataset."""
+    try:
+        full_result = _get_or_create_suggestions(dataset_id, dataset)
+        all_items: list[dict[str, Any]] = []
+        for cr in full_result.get("column_results") or []:
+            if column is not None and cr.get("name") != column:
+                continue
+            for iss in cr.get("issues") or []:
+                fv = iss.get("flagged_values")
+                if isinstance(fv, list) and fv:
+                    all_items.extend(fv)
+                elif (iss.get("params") or {}).get("raw_value") is not None:
+                    p = iss["params"]
+                    all_items.append({
+                        "row_index": p.get("row_index"),
+                        "raw_value": p.get("raw_value"),
+                        "suggested_value": p.get("suggested_value"),
+                        "reason": p.get("reason") or iss.get("description"),
+                    })
+        total = len(all_items)
+        total_pages = max(1, math.ceil(total / page_size))
+        start = (page - 1) * page_size
+        end = start + page_size
+        return JSONResponse(content={
+            "column": column,
+            "items": all_items[start:end],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+            "has_more": end < total,
+        })
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Flagged values fetch failed for dataset %s", dataset_id)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Flagged values failed ({type(exc).__name__}): {exc}",
+        ) from exc
+
+
 @app.get("/datasets/{dataset_id}/columns/{column}/date-analysis")
 def get_date_column_analysis(
     dataset_id: str,
     column: str,
     page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
+    page_size: int = Query(50, ge=1, le=100),
     q: str = Query(""),
     reason: str = Query(""),
     output_format: str = Query("YYYY-MM-DD"),
@@ -435,26 +594,37 @@ def get_date_column_analysis(
 
 
 @app.get("/datasets/{dataset_id}/validation")
-def get_validation(dataset_id: str, dataset: Dataset = Depends(require_dataset_ownership)) -> dict[str, Any]:
+def get_validation(
+    dataset_id: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=500),
+    dataset: Dataset = Depends(require_dataset_ownership),
+) -> dict[str, Any]:
     """Run the centralised 47-type validation rules engine on every column."""
     from app.validation_rules import validate_column, detect_semantic_type, detect_dataset_level_issues
 
-    df = DATASETS.get(dataset_id)
-    if df is None:
-        storage = get_storage()
-        raw_bytes = storage.load(dataset.raw_storage_path)
-        df = _parse_dataframe(dataset.filename, raw_bytes)
-        DATASETS[dataset_id] = df
+    df = _get_or_load_raw_dataframe(dataset_id, dataset)
 
+    start = (page - 1) * page_size
+    end = start + page_size
+    max_total_pages = 1
     column_results = []
     for col in df.columns:
         sem_type = detect_semantic_type(df[col], col)
         result = validate_column(df[col], col, semantic_type=sem_type)
+        all_flagged = result.to_flagged_values()
+        total = len(all_flagged)
+        total_pages = max(1, math.ceil(total / page_size))
+        max_total_pages = max(max_total_pages, total_pages)
         column_results.append({
             "column": result.column_name,
             "semantic_type": result.semantic_type,
-            "issue_count": len(result.issues),
-            "issues": result.to_flagged_values(),
+            "issue_count": total,
+            "issues": all_flagged[start:end],
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+            "has_more": end < total,
         })
 
     dataset_issues = [i.to_dict() for i in detect_dataset_level_issues(df)]
@@ -462,6 +632,9 @@ def get_validation(dataset_id: str, dataset: Dataset = Depends(require_dataset_o
     return {
         "column_results": column_results,
         "dataset_issues": dataset_issues,
+        "page": page,
+        "page_size": page_size,
+        "max_total_pages": max_total_pages,
     }
 
 
@@ -597,6 +770,8 @@ def apply_cleaning_pipeline(
         db.commit()
 
         DATASETS[dataset_id] = cleaned_df
+        _SUGGESTIONS_CACHE.invalidate_dataset(dataset_id)
+        _PREVIEW_CACHE.invalidate_dataset(dataset_id)
 
         payload = _to_json_safe({
             "log": log,
@@ -616,18 +791,100 @@ def apply_cleaning_pipeline(
         ) from exc
 
 
+def _paginate_preview_payload(
+    full_preview: dict[str, Any],
+    page: int,
+    page_size: int,
+    column: str | None = None,
+) -> dict[str, Any]:
+    start = (page - 1) * page_size
+    end = start + page_size
+    max_total_pages = 1
+    paged_diffs: list[dict[str, Any]] = []
+
+    for diff in full_preview.get("column_diffs") or []:
+        if column is not None and diff.get("column") != column:
+            continue
+        if diff.get("column") == "(row count)":
+            paged_diffs.append(diff)
+            continue
+        if diff.get("is_date_column"):
+            smps = diff.get("date_samples") or []
+            total_s = len(smps)
+            tp = max(1, math.ceil(total_s / page_size))
+            max_total_pages = max(max_total_pages, tp)
+            d_copy = dict(diff)
+            d_copy["date_samples"] = smps[start:end]
+            d_copy["total_changes"] = total_s
+            d_copy["page"] = page
+            d_copy["page_size"] = page_size
+            d_copy["total_pages"] = tp
+            d_copy["has_more"] = end < total_s
+            paged_diffs.append(d_copy)
+            continue
+
+        before_map = diff.get("before") or {}
+        after_map = diff.get("after") or {}
+        all_keys = sorted(set(before_map.keys()) | set(after_map.keys()))
+        total_changes = len(all_keys)
+        tp = max(1, math.ceil(total_changes / page_size))
+        max_total_pages = max(max_total_pages, tp)
+        page_keys = all_keys[start:end]
+        d_copy = dict(diff)
+        d_copy["before"] = {k: before_map[k] for k in page_keys if k in before_map}
+        d_copy["after"] = {k: after_map[k] for k in page_keys if k in after_map}
+        d_copy["total_changes"] = total_changes
+        d_copy["before_distinct"] = len(before_map)
+        d_copy["after_distinct"] = len(after_map)
+        d_copy["page"] = page
+        d_copy["page_size"] = page_size
+        d_copy["total_pages"] = tp
+        d_copy["has_more"] = end < total_changes
+        paged_diffs.append(d_copy)
+
+    return {
+        "original_row_count": full_preview["original_row_count"],
+        "cleaned_row_count": full_preview["cleaned_row_count"],
+        "column_diffs": paged_diffs,
+        "step_log": full_preview["step_log"],
+        "page": page,
+        "page_size": page_size,
+        "max_total_pages": max_total_pages,
+    }
+
+
 @app.post("/datasets/{dataset_id}/preview")
 def preview_cleaning_pipeline(
-    dataset_id: str, steps: list[StepSchema] | dict[str, Any] = Body(...),
+    dataset_id: str,
+    steps: list[StepSchema] | dict[str, Any] = Body(...),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=500),
+    column: str | None = Query(None),
     dataset: Dataset = Depends(require_dataset_ownership),
 ) -> JSONResponse:
     """Dry-run the given steps in memory (no save, no DB write).
 
-    Returns per-column value-count before/after for every column touched by the
-    operations, plus overall row-count change.  The frontend shows this to the
-    user before they click "Confirm & Apply".
+    Returns per-column value-count before/after (paginated 50/page) for every
+    column touched by the operations, plus overall row-count change.
     """
     try:
+        if isinstance(steps, dict):
+            raw_list = steps.get("suggestions") or steps.get("steps") or []
+            step_items = [StepSchema(**s) for s in raw_list]
+        else:
+            step_items = steps
+
+        if not step_items:
+            raise HTTPException(status_code=400, detail="No steps provided for preview.")
+
+        step_dicts = [
+            {"action": s.action, "params": s.params or {}, "description": s.description, "severity": s.severity}
+            for s in step_items
+        ]
+        steps_hash = hashlib.sha256(
+            json.dumps(step_dicts, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+
         # Load the dataframe (prefer in-memory, else reload from storage)
         df = DATASETS.get(dataset_id)
         from_cache = df is not None
@@ -640,34 +897,41 @@ def preview_cleaning_pipeline(
             except FileNotFoundError:
                 raise HTTPException(status_code=404, detail="Raw dataset file not found in storage.")
 
-        if isinstance(steps, dict):
-            raw_list = steps.get("suggestions") or steps.get("steps") or []
-            step_items = [StepSchema(**s) for s in raw_list]
-        else:
-            step_items = steps
-
-        if not step_items:
-            raise HTTPException(status_code=400, detail="No steps provided for preview.")
+        cache_key = (dataset_id, id(df) if from_cache else dataset.raw_storage_path, steps_hash)
+        cached_preview = _PREVIEW_CACHE.get(cache_key)
+        if cached_preview is not None:
+            return JSONResponse(content=_paginate_preview_payload(cached_preview, page, page_size, column=column))
 
         # Figure out which columns will be affected, for before-snapshot
         affected_columns: set[str] = set()
         date_action_cols: set[str] = set()
         apply_all_date_fmt: str | None = None
+        has_date_flag_without_std = False
+        std_date_cols: set[str] = set()
         for step in step_items:
             col = (step.params or {}).get("column")
             if col and col in df.columns:
                 affected_columns.add(col)
-                if step.action in ("standardize_date_format", "flag_invalid_date", "flag_invalid_dob"):
+                if step.action == "standardize_date_format":
+                    std_date_cols.add(col)
                     date_action_cols.add(col)
-                    if step.action == "standardize_date_format" and (step.params or {}).get("apply_to_all_date_columns"):
+                    if (step.params or {}).get("apply_to_all_date_columns"):
                         apply_all_date_fmt = (step.params or {}).get("output_format") or (step.params or {}).get("target_format") or "YYYY-MM-DD"
+                elif step.action in ("flag_invalid_date", "flag_invalid_dob"):
+                    date_action_cols.add(col)
 
-        # Snapshot value counts BEFORE (for non-date object columns only; never serialize all date rows)
+        for col in date_action_cols:
+            if col not in std_date_cols and not apply_all_date_fmt:
+                has_date_flag_without_std = True
+
+        # Snapshot value counts and null counts BEFORE running pipeline
         before_counts: dict[str, dict[str, int]] = {}
+        before_null_counts: dict[str, int] = {}
         for col in affected_columns:
             if col in date_action_cols or is_date_column_fast(df[col], col):
                 date_action_cols.add(col)
                 continue
+            before_null_counts[col] = int(df[col].isna().sum())
             if df[col].dtype == object or str(df[col].dtype) == "object":
                 before_vc = df[col].fillna("(missing)").value_counts().to_dict()
                 before_counts[col] = {
@@ -676,13 +940,8 @@ def preview_cleaning_pipeline(
                 }
 
         original_row_count = len(df)
-
-        # Run the pipeline in memory (copy only if df is shared via DATASETS cache)
-        step_dicts = [
-            {"action": s.action, "params": s.params or {}, "description": s.description, "severity": s.severity}
-            for s in step_items
-        ]
-        cleaned_df, log = apply_pipeline(df, step_dicts, copy_df=from_cache)
+        need_copy = from_cache or has_date_flag_without_std
+        cleaned_df, log = apply_pipeline(df, step_dicts, copy_df=need_copy)
         cleaned_row_count = len(cleaned_df)
         cleaned_df.attrs.pop("cleaning_log", None)
         date_stats_map: dict[str, Any] = cleaned_df.attrs.pop("date_preview_stats", None) or {}
@@ -751,7 +1010,7 @@ def preview_cleaning_pipeline(
                 }
             else:
                 # Numeric column: show null count before/after instead of value counts
-                before_nulls = int(df[col].isna().sum()) if col in df.columns else 0
+                before_nulls = before_null_counts.get(col, 0)
                 after_nulls = int(after_series.isna().sum())
                 after_vc = {"(null count)": after_nulls}
                 before_counts[col] = {"(null count)": before_nulls}
@@ -778,13 +1037,14 @@ def preview_cleaning_pipeline(
                     "summary": summary,
                 })
 
-        payload = _to_json_safe({
+        full_payload = _to_json_safe({
             "original_row_count": original_row_count,
             "cleaned_row_count": cleaned_row_count,
             "column_diffs": column_diffs,
             "step_log": log,
         })
-        return JSONResponse(content=payload)
+        _PREVIEW_CACHE.set(cache_key, full_payload)
+        return JSONResponse(content=_paginate_preview_payload(full_payload, page, page_size, column=column))
     except HTTPException:
         raise
     except Exception as exc:

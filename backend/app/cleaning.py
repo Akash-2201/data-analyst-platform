@@ -1240,12 +1240,76 @@ def _safe_assign_column_values(
         df.loc[mask, col] = assign_val
 
 
+def collect_column_flagged_values(series: pd.Series, col_name: str) -> list[dict[str, Any]]:
+    """Collect all flagged_values items for a single column (mirrors suggest_cleaning_steps)."""
+    col_lower = col_name.lower()
+    is_phone_col = any(k in col_lower for k in ("phone", "mobile", "contact"))
+    is_email_col = any(k in col_lower for k in ("email", "e-mail"))
+
+    effective_type = detect_semantic_type(series, col_name)
+    if is_phone_col:
+        effective_type = "phone"
+    elif is_email_col:
+        effective_type = "email"
+
+    items: list[dict[str, Any]] = []
+    rule_fn = COLUMN_TYPE_RULES.get(effective_type)
+    if rule_fn is not None:
+        items.extend(rule_fn(series, col_name))
+
+    is_coord_col = effective_type in ("latitude", "longitude")
+    non_neg_hints = ("age", "salary", "experience", "income", "years", "price", "amount", "cost", "quantity")
+    if not is_phone_col and not is_email_col and not is_coord_col and (
+        effective_type in ("currency", "salary", "age", "quantity")
+        or pd.api.types.is_numeric_dtype(series)
+        or any(k in col_lower for k in non_neg_hints)
+    ):
+        coerced_nums = _to_clean_numeric_series(series)
+        neg_mask = coerced_nums < 0
+        if neg_mask.any():
+            neg_pos = np.flatnonzero(neg_mask.to_numpy())
+            idx_vals = series.index[neg_pos].tolist()
+            raw_vals = series.iloc[neg_pos].tolist()
+            num_vals = coerced_nums.iloc[neg_pos].tolist()
+            for idx, raw_v, num_v in zip(idx_vals, raw_vals, num_vals):
+                sugg_v = abs(num_v) if pd.notna(num_v) else 0
+                if hasattr(sugg_v, "item"):
+                    sugg_v = sugg_v.item()
+                raw_out = raw_v
+                if hasattr(raw_out, "item"):
+                    raw_out = raw_out.item()
+                elif not isinstance(raw_out, (int, float, str)):
+                    raw_out = str(raw_out)
+                items.append({
+                    "row_index": int(idx),
+                    "raw_value": raw_out,
+                    "suggested_value": sugg_v,
+                    "reason": f"Negative value ({raw_v}) in non-negative column",
+                })
+    return items
+
+
 def apply_pipeline(
     df: pd.DataFrame, steps: list[Any], copy_df: bool = True
 ) -> tuple[pd.DataFrame, list[dict[str, Any]]]:
     """Execute a list of cleaning steps sequentially on a DataFrame and return (cleaned_df, log).
     Also attaches cell-level audit entries to cleaned_df.attrs['cleaning_log'].
     """
+    precomputed_auto_overrides: dict[str, dict[str, str]] = {}
+    for st in steps:
+        st_act = st.action if hasattr(st, "action") else st.get("action", "")
+        st_prm = (st.params if hasattr(st, "params") else st.get("params")) or {}
+        if st_act == "manual_value_override" and st_prm.get("apply_all_suggested"):
+            scol = st_prm.get("column")
+            if scol and scol in df.columns and scol not in precomputed_auto_overrides:
+                auto_map: dict[str, str] = {}
+                for fv in collect_column_flagged_values(df[scol], scol):
+                    sv = fv.get("suggested_value")
+                    if sv is not None and str(sv).strip() != "":
+                        k = str(fv["row_index"]) if fv.get("row_index") is not None else str(fv.get("raw_value"))
+                        auto_map[k] = str(sv)
+                precomputed_auto_overrides[scol] = auto_map
+
     cleaned_df = df.copy() if copy_df else df
     original_index = df.index.copy() if not copy_df else df.index
     original_cols = set(df.columns)
@@ -2084,29 +2148,131 @@ def apply_pipeline(
         elif action == "manual_value_override":
             # Phase 6: Direct cell value overrides by row index or matching raw value
             col = params.get("column")
-            overrides = params.get("overrides", {})
+            user_overrides = params.get("overrides") or {}
+            if params.get("apply_all_suggested") and col in precomputed_auto_overrides:
+                overrides = dict(precomputed_auto_overrides[col])
+                overrides.update(user_overrides)
+            else:
+                overrides = user_overrides
+
             if col and col in cleaned_df.columns and overrides:
-                for key, new_val in overrides.items():
-                    if key in cleaned_df.index:
-                        _safe_assign_column_values(cleaned_df, col, new_val, row_idx=key)
-                        continue
-
-                    try:
-                        idx = int(key)
-                    except (ValueError, TypeError):
-                        idx = None
-
-                    if idx is not None:
-                        if idx in cleaned_df.index:
-                            _safe_assign_column_values(cleaned_df, col, new_val, row_idx=idx)
-                            continue
-                        if idx in original_index:
-                            # Row existed in original dataset (e.g. removed by drop_duplicates); never match cell values.
+                if len(overrides) <= 50:
+                    for key, new_val in overrides.items():
+                        if key in cleaned_df.index:
+                            _safe_assign_column_values(cleaned_df, col, new_val, row_idx=key)
                             continue
 
-                    mask = cleaned_df[col].astype(str) == str(key)
-                    if mask.any():
-                        _safe_assign_column_values(cleaned_df, col, new_val, mask=mask)
+                        try:
+                            idx = int(key)
+                        except (ValueError, TypeError):
+                            idx = None
+
+                        if idx is not None:
+                            if idx in cleaned_df.index:
+                                _safe_assign_column_values(cleaned_df, col, new_val, row_idx=idx)
+                                continue
+                            if idx in original_index:
+                                # Row existed in original dataset (e.g. removed by drop_duplicates); never match cell values.
+                                continue
+
+                        mask = cleaned_df[col].astype(str) == str(key)
+                        if mask.any():
+                            _safe_assign_column_values(cleaned_df, col, new_val, mask=mask)
+                else:
+                    # Bulk path for large override maps (e.g. Apply All across 10k-100k rows)
+                    pos_by_idx = {idx_v: pos for pos, idx_v in enumerate(cleaned_df.index.tolist())}
+                    row_updates: list[tuple[int, Any]] = []
+                    value_updates: list[tuple[Any, Any]] = []
+                    for key, new_val in overrides.items():
+                        if key in pos_by_idx:
+                            row_updates.append((pos_by_idx[key], new_val))
+                            continue
+                        try:
+                            idx = int(key)
+                        except (ValueError, TypeError):
+                            idx = None
+                        if idx is not None:
+                            if idx in pos_by_idx:
+                                row_updates.append((pos_by_idx[idx], new_val))
+                                continue
+                            if idx in original_index:
+                                continue
+                        value_updates.append((key, new_val))
+
+                    if row_updates:
+                        col_dtype = cleaned_df[col].dtype
+                        vals = cleaned_df[col].tolist()
+                        is_int_col = pd.api.types.is_integer_dtype(col_dtype)
+                        is_float_col = pd.api.types.is_float_dtype(col_dtype)
+                        is_bool_col = pd.api.types.is_bool_dtype(col_dtype)
+                        is_dt_col = pd.api.types.is_datetime64_any_dtype(col_dtype)
+                        need_object = isinstance(col_dtype, (pd.StringDtype, pd.CategoricalDtype))
+                        need_float = False
+                        need_nullable_int = False
+
+                        resolved_updates: list[tuple[int, Any]] = []
+                        for pos, new_val in row_updates:
+                            parsed_num, is_missing = _parse_override_numeric(new_val)
+                            if is_int_col:
+                                if is_missing:
+                                    need_nullable_int = True
+                                    resolved_updates.append((pos, pd.NA))
+                                elif parsed_num is not None:
+                                    f = float(parsed_num)
+                                    if math.isfinite(f) and f.is_integer():
+                                        resolved_updates.append((pos, int(f)))
+                                    elif math.isfinite(f):
+                                        need_float = True
+                                        resolved_updates.append((pos, f))
+                                    else:
+                                        need_object = True
+                                        resolved_updates.append((pos, new_val))
+                                else:
+                                    need_object = True
+                                    resolved_updates.append((pos, new_val))
+                            elif is_float_col:
+                                if is_missing:
+                                    resolved_updates.append((pos, pd.NA if str(col_dtype) == "Float64" else np.nan))
+                                elif parsed_num is not None:
+                                    resolved_updates.append((pos, float(parsed_num)))
+                                else:
+                                    need_object = True
+                                    resolved_updates.append((pos, new_val))
+                            elif is_bool_col:
+                                if is_missing:
+                                    need_object = True
+                                    resolved_updates.append((pos, None))
+                                elif not isinstance(new_val, (bool, np.bool_)):
+                                    need_object = True
+                                    resolved_updates.append((pos, new_val))
+                                else:
+                                    resolved_updates.append((pos, new_val))
+                            elif is_dt_col:
+                                if is_missing:
+                                    resolved_updates.append((pos, pd.NaT))
+                                else:
+                                    need_object = True
+                                    resolved_updates.append((pos, new_val))
+                            else:
+                                resolved_updates.append((pos, None if _is_null_scalar(new_val) else new_val))
+
+                        for pos, out_v in resolved_updates:
+                            vals[pos] = out_v
+
+                        if need_object:
+                            cleaned_df[col] = pd.Series(vals, index=cleaned_df.index, dtype=object)
+                        elif is_int_col and need_float:
+                            target_dt = "Float64" if str(col_dtype) == "Int64" else float
+                            cleaned_df[col] = pd.Series(vals, index=cleaned_df.index, dtype=target_dt)
+                        elif is_int_col and need_nullable_int:
+                            cleaned_df[col] = pd.Series(vals, index=cleaned_df.index, dtype="Int64")
+                        else:
+                            cleaned_df[col] = pd.Series(vals, index=cleaned_df.index, dtype=col_dtype)
+
+                    for key, new_val in value_updates:
+                        mask = cleaned_df[col].astype(str) == str(key)
+                        if mask.any():
+                            _safe_assign_column_values(cleaned_df, col, new_val, mask=mask)
         elif action == "remove_outliers":
             # Non-destructive: add a boolean flag column instead of deleting rows.
             col = params.get("column")

@@ -8,7 +8,7 @@
 - [x] STEP 1: MEASURE (profile suggestions, preview, apply at 10k rows; 10 slowest functions)
 - [x] STEP 2: FASTER PROCESSING (vectorize slow loops, unique-value mapping where safe, preserve text phones/Int64/real blanks)
 - [x] STEP 3: LESS MEMORY (remove unnecessary DataFrame copies, cap DATASETS cache by memory, reload from storage on miss)
-- [ ] STEP 4: SEND LESS DATA (paginate suggestions row lists, flagged values, preview changes at 50/page; Apply all & edits survive page changes)
+- [x] STEP 4: SEND LESS DATA (paginate suggestions row lists, flagged values, preview changes at 50/page; Apply all & edits survive page changes)
 - [ ] STEP 5: LOADING INDICATOR (spinner, elapsed time, approximate estimate, "Taking longer than expected", button disable, readable error)
 - [ ] FINAL EVIDENCE (loadtest steps 3, 4, 6 + 80k, 90k, 100k up to 600s, before/after table, golden, pytest, build, screenshots, git diff --stat, App.css 0 changes)
 
@@ -40,6 +40,14 @@
 - Replaced `DATASETS: dict` with `MemoryBoundedDatasetCache` (default 256 MiB via `DATASETS_MAX_BYTES`, LRU eviction by `memory_usage(deep=True)`).
 - Added `backend/tests/test_dataset_cache.py` proving memory-cap eviction and identical profile/suggestions/validation/preview results on storage reload.
 - Verified: 7/7 golden comparisons PASS, 75 pytest passed (2 skipped), `npm run build` passed.
+
+## STEP 4 Results
+- Added server-side 50/page pagination for `/suggestions` (`flagged_values` with `flagged_total`), `/flagged-values` (new route using `Depends(require_dataset_ownership)`), `/validation`, `/preview` (`column_diffs` `before`/`after` with `total_changes`, `before_distinct`, `after_distinct`), and defaulted `/date-analysis` to 50/page.
+- Added `apply_all_suggested` support in `cleaning.py` (`manual_value_override` + `collect_column_flagged_values` + fast bulk index update) so clicking "Apply All" covers unloaded rows on pages 2..N while preserving user edits.
+- Updated `frontend/src/App.jsx`, `frontend/src/api.js`, and new `frontend/src/Pagination.css` (`App.css` untouched) with 50/page pagination UI for `FixIndividualValuesSection` and `PreviewPanel`, lifting drafts/overrides so user edits survive page changes.
+- Updated `loadtest/golden_capture.py` to join all pages for `/suggestions`, `/validation`, `/date-analysis`, and `/preview` before golden comparison.
+- Added `backend/tests/test_pagination_and_apply_all.py` and `loadtest/test_frontend_pagination.mjs`.
+- Verified: 7/7 golden comparisons PASS, 78 pytest passed (2 skipped), `npm run build` passed, frontend Puppeteer pagination/edit-persistence/Apply-All test PASSED.
 
 ## Golden Inputs
 1. `backend/tests/cleaning_eval/messy_project_testing_dataset_120_rows.xlsx`

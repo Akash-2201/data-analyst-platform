@@ -220,6 +220,97 @@ def build_approved_steps_like_ui(sugg_json: dict[str, Any]) -> list[dict[str, An
     return steps
 
 
+def _strip_issue_pagination_keys(iss: dict[str, Any]) -> None:
+    for k in ("flagged_total", "flagged_page", "flagged_page_size", "flagged_total_pages", "has_more_flagged"):
+        iss.pop(k, None)
+
+
+def _fetch_all_suggestions_pages(client: Any, dataset_id: str, page_size: int = 50) -> dict[str, Any]:
+    r1 = client.get(f"/datasets/{dataset_id}/suggestions", params={"page": 1, "page_size": page_size})
+    assert r1.status_code == 200, f"Suggestions failed: {r1.status_code} {r1.text}"
+    base = r1.json()
+    pag = base.pop("pagination", {}) or {}
+    max_pages = int(pag.get("max_flagged_pages", 1) or 1)
+
+    for p in range(2, max_pages + 1):
+        rp = client.get(f"/datasets/{dataset_id}/suggestions", params={"page": p, "page_size": page_size})
+        assert rp.status_code == 200, f"Suggestions page {p} failed: {rp.status_code} {rp.text}"
+        pj = rp.json()
+
+        for b_iss, p_iss in zip(base.get("dataset_issues") or [], pj.get("dataset_issues") or []):
+            if isinstance(b_iss.get("flagged_values"), list) and isinstance(p_iss.get("flagged_values"), list):
+                b_iss["flagged_values"].extend(p_iss["flagged_values"])
+
+        for b_cr, p_cr in zip(base.get("column_results") or [], pj.get("column_results") or []):
+            for b_iss, p_iss in zip(b_cr.get("issues") or [], p_cr.get("issues") or []):
+                if isinstance(b_iss.get("flagged_values"), list) and isinstance(p_iss.get("flagged_values"), list):
+                    b_iss["flagged_values"].extend(p_iss["flagged_values"])
+
+        for b_iss, p_iss in zip(base.get("suggestions") or [], pj.get("suggestions") or []):
+            if isinstance(b_iss.get("flagged_values"), list) and isinstance(p_iss.get("flagged_values"), list):
+                b_iss["flagged_values"].extend(p_iss["flagged_values"])
+
+    for iss in base.get("dataset_issues") or []:
+        _strip_issue_pagination_keys(iss)
+    for cr in base.get("column_results") or []:
+        for iss in cr.get("issues") or []:
+            _strip_issue_pagination_keys(iss)
+    for iss in base.get("suggestions") or []:
+        _strip_issue_pagination_keys(iss)
+    return base
+
+
+def _fetch_all_validation_pages(client: Any, dataset_id: str, page_size: int = 50) -> dict[str, Any]:
+    r1 = client.get(f"/datasets/{dataset_id}/validation", params={"page": 1, "page_size": page_size})
+    assert r1.status_code == 200, f"Validation failed: {r1.status_code} {r1.text}"
+    base = r1.json()
+    max_pages = int(base.pop("max_total_pages", 1) or 1)
+    base.pop("page", None)
+    base.pop("page_size", None)
+
+    for p in range(2, max_pages + 1):
+        rp = client.get(f"/datasets/{dataset_id}/validation", params={"page": p, "page_size": page_size})
+        assert rp.status_code == 200, f"Validation page {p} failed: {rp.status_code} {rp.text}"
+        pj = rp.json()
+        for b_cr, p_cr in zip(base.get("column_results") or [], pj.get("column_results") or []):
+            b_cr["issues"].extend(p_cr.get("issues") or [])
+
+    for cr in base.get("column_results") or []:
+        for k in ("page", "page_size", "total_pages", "has_more"):
+            cr.pop(k, None)
+    return base
+
+
+def _fetch_all_preview_pages(client: Any, dataset_id: str, steps: list[dict[str, Any]], page_size: int = 50) -> dict[str, Any]:
+    r1 = client.post(f"/datasets/{dataset_id}/preview", json=steps, params={"page": 1, "page_size": page_size})
+    assert r1.status_code == 200, f"Preview failed: {r1.status_code} {r1.text}"
+    base = r1.json()
+    max_pages = int(base.pop("max_total_pages", 1) or 1)
+    base.pop("page", None)
+    base.pop("page_size", None)
+
+    for p in range(2, max_pages + 1):
+        rp = client.post(f"/datasets/{dataset_id}/preview", json=steps, params={"page": p, "page_size": page_size})
+        assert rp.status_code == 200, f"Preview page {p} failed: {rp.status_code} {rp.text}"
+        pj = rp.json()
+        for b_diff, p_diff in zip(base.get("column_diffs") or [], pj.get("column_diffs") or []):
+            if b_diff.get("column") == "(row count)":
+                continue
+            if b_diff.get("is_date_column"):
+                if p_diff.get("date_samples"):
+                    b_diff.setdefault("date_samples", []).extend(p_diff["date_samples"])
+                continue
+            if isinstance(p_diff.get("before"), dict):
+                b_diff.setdefault("before", {}).update(p_diff["before"])
+            if isinstance(p_diff.get("after"), dict):
+                b_diff.setdefault("after", {}).update(p_diff["after"])
+
+    for d in base.get("column_diffs") or []:
+        for k in ("total_changes", "before_distinct", "after_distinct", "page", "page_size", "total_pages", "has_more"):
+            d.pop(k, None)
+    return base
+
+
 def run_pipeline_for_file(
     client: Any,
     main_mod: Any,
@@ -238,13 +329,8 @@ def run_pipeline_for_file(
     upload_json = r_up.json()
     dataset_id = upload_json.pop("dataset_id")
 
-    r_sug = client.get(f"/datasets/{dataset_id}/suggestions")
-    assert r_sug.status_code == 200, f"Suggestions failed: {r_sug.status_code} {r_sug.text}"
-    sug_json = r_sug.json()
-
-    r_val = client.get(f"/datasets/{dataset_id}/validation")
-    assert r_val.status_code == 200, f"Validation failed: {r_val.status_code} {r_val.text}"
-    val_json = r_val.json()
+    sug_json = _fetch_all_suggestions_pages(client, dataset_id, page_size=50)
+    val_json = _fetch_all_validation_pages(client, dataset_id, page_size=50)
 
     r_ccv = client.get(f"/datasets/{dataset_id}/cross-column-validation")
     assert r_ccv.status_code == 200, f"Cross-col validation failed: {r_ccv.status_code} {r_ccv.text}"
@@ -284,9 +370,7 @@ def run_pipeline_for_file(
 
     steps = build_approved_steps_like_ui(sug_json)
 
-    r_prev = client.post(f"/datasets/{dataset_id}/preview", json=steps)
-    assert r_prev.status_code == 200, f"Preview failed: {r_prev.status_code} {r_prev.text}"
-    preview_json = r_prev.json()
+    preview_json = _fetch_all_preview_pages(client, dataset_id, steps, page_size=50)
 
     r_save = client.post(f"/datasets/{dataset_id}/pipeline", json=steps)
     assert r_save.status_code == 200, f"Save pipeline failed: {r_save.status_code} {r_save.text}"
