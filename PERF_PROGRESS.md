@@ -5,12 +5,28 @@
 
 ## Steps
 - [x] STEP 0: BASELINE (capture golden outputs for 7 inputs + cell-by-cell comparison script)
-- [ ] STEP 1: MEASURE (profile suggestions, preview, apply at 10k rows; 10 slowest functions)
+- [x] STEP 1: MEASURE (profile suggestions, preview, apply at 10k rows; 10 slowest functions)
 - [ ] STEP 2: FASTER PROCESSING (vectorize slow loops, unique-value mapping where safe, preserve text phones/Int64/real blanks)
 - [ ] STEP 3: LESS MEMORY (remove unnecessary DataFrame copies, cap DATASETS cache by memory, reload from storage on miss)
 - [ ] STEP 4: SEND LESS DATA (paginate suggestions row lists, flagged values, preview changes at 50/page; Apply all & edits survive page changes)
 - [ ] STEP 5: LOADING INDICATOR (spinner, elapsed time, approximate estimate, "Taking longer than expected", button disable, readable error)
 - [ ] FINAL EVIDENCE (loadtest steps 3, 4, 6 + 80k, 90k, 100k up to 600s, before/after table, golden, pytest, build, screenshots, git diff --stat, App.css 0 changes)
+
+## STEP 1 Findings (`messy_10k.csv`, Gemini mocked, cProfile)
+- Profiled timings: `upload=0.4573s`, `suggestions=4.4984s`, `preview=42.0430s`, `apply=105.4760s`
+- **Dominant overall bottleneck**: `copy.deepcopy` (`copy.py:119`) called **73,135,161 times** in `apply` (100.91s cum / 51.31s self) and **25,117,126 times** in `preview` (37.58s cum / 18.94s self), triggered because pandas deep-copies `df.attrs["cleaning_log"]` (43k+ dicts) on every DataFrame/Series slice or column access inside `profile_dataframe`/`profile_column`/`preview_cleaning_pipeline`.
+- **Top 10 slowest app functions (combined across suggestions + preview + apply, by self time)**:
+  1. `backend/app/cleaning.py:131 clean_numeric_value` — 0.8514s self / 3.6505s cum (652,666 calls)
+  2. `backend/app/cleaning.py:1184 apply_pipeline` — 0.7623s self / 6.8367s cum (2 calls)
+  3. `backend/app/main.py:68 _to_json_safe` — 0.6975s self / 1.1957s cum (454,520 calls)
+  4. `backend/app/cleaning.py:122 normalize_whitespace_string` — 0.4217s self / 1.8973s cum (530,101 calls)
+  5. `backend/app/validation_rules.py:180 words_to_number` — 0.3835s self / 0.6113s cum (361,179 calls)
+  6. `backend/app/profiling.py:133 profile_column` — 0.1658s self / 71.0617s cum (91 calls)
+  7. `backend/app/main.py:521 preview_cleaning_pipeline` — 0.1045s self / 41.9517s cum (1 call)
+  8. `backend/app/profiling.py:159 profile_dataframe` — 0.0823s self / 94.7355s cum (2 calls)
+  9. `backend/app/cleaning.py:243 clean_email_value` — 0.0476s self / 0.2136s cum (19,578 calls)
+  10. `backend/app/cleaning.py:271 clean_phone_value` — 0.0424s self / 0.1863s cum (19,552 calls)
+- Also notable in `suggestions`: `suggest_cleaning_steps` (2.9559s cum), `detect_semantic_type` (3.0966s cum in apply / 68 calls), `date_engine._vectorized_evaluate_series` (0.6082s cum), `validate_phone` / `validate_name` / `validate_email` / `validate_currency` / `validate_decimal`.
 
 ## Golden Inputs
 1. `backend/tests/cleaning_eval/messy_project_testing_dataset_120_rows.xlsx`

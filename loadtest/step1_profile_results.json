@@ -1,0 +1,1372 @@
+{
+  "input": "loadtest\\data\\messy_10k.csv",
+  "timings_s": {
+    "upload": 0.4573,
+    "suggestions": 4.4984,
+    "preview": 42.043,
+    "apply": 105.476,
+    "total_sug_prev_apply": 152.0174
+  },
+  "suggestions_app": {
+    "by_tottime": [
+      {
+        "file": "data-analyst-platform/backend/app/main.py",
+        "line": 68,
+        "func": "_to_json_safe",
+        "ncalls": 215092,
+        "ccalls": 1,
+        "tottime_s": 0.3552,
+        "cumtime_s": 0.5942
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 131,
+        "func": "clean_numeric_value",
+        "ncalls": 119348,
+        "ccalls": 119348,
+        "tottime_s": 0.3316,
+        "cumtime_s": 1.5258
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 180,
+        "func": "words_to_number",
+        "ncalls": 137907,
+        "ccalls": 137907,
+        "tottime_s": 0.143,
+        "cumtime_s": 0.2268
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 122,
+        "func": "normalize_whitespace_string",
+        "ncalls": 158853,
+        "ccalls": 158853,
+        "tottime_s": 0.1215,
+        "cumtime_s": 0.5492
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 513,
+        "func": "validate_phone",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0391,
+        "cumtime_s": 0.0933
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 279,
+        "func": "validate_name",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0384,
+        "cumtime_s": 0.123
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 409,
+        "func": "validate_email",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0289,
+        "cumtime_s": 0.0733
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 1165,
+        "func": "_parse_currency_value",
+        "ncalls": 19624,
+        "ccalls": 19624,
+        "tottime_s": 0.0211,
+        "cumtime_s": 0.05
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 1199,
+        "func": "validate_currency",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0207,
+        "cumtime_s": 0.0619
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 1093,
+        "func": "validate_decimal",
+        "ncalls": 2,
+        "ccalls": 2,
+        "tottime_s": 0.0199,
+        "cumtime_s": 0.0277
+      }
+    ],
+    "by_cumtime": [
+      {
+        "file": "data-analyst-platform/backend/app/main.py",
+        "line": 262,
+        "func": "get_suggestions",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.001,
+        "cumtime_s": 4.4816
+      },
+      {
+        "file": "data-analyst-platform/backend/app/ai_suggestions.py",
+        "line": 1061,
+        "func": "generate_ai_suggestions",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0013,
+        "cumtime_s": 3.6506
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 625,
+        "func": "suggest_cleaning_steps",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.015,
+        "cumtime_s": 2.9559
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 131,
+        "func": "clean_numeric_value",
+        "ncalls": 119348,
+        "ccalls": 119348,
+        "tottime_s": 0.3316,
+        "cumtime_s": 1.5258
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 90,
+        "func": "adapter",
+        "ncalls": 14,
+        "ccalls": 14,
+        "tottime_s": 0.0002,
+        "cumtime_s": 0.6991
+      },
+      {
+        "file": "data-analyst-platform/backend/app/date_engine.py",
+        "line": 324,
+        "func": "_vectorized_evaluate_series",
+        "ncalls": 25,
+        "ccalls": 25,
+        "tottime_s": 0.0182,
+        "cumtime_s": 0.6082
+      },
+      {
+        "file": "data-analyst-platform/backend/app/main.py",
+        "line": 68,
+        "func": "_to_json_safe",
+        "ncalls": 215092,
+        "ccalls": 1,
+        "tottime_s": 0.3552,
+        "cumtime_s": 0.5942
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 122,
+        "func": "normalize_whitespace_string",
+        "ncalls": 158853,
+        "ccalls": 158853,
+        "tottime_s": 0.1215,
+        "cumtime_s": 0.5492
+      },
+      {
+        "file": "data-analyst-platform/backend/app/ai_suggestions.py",
+        "line": 204,
+        "func": "_analyze_date_column",
+        "ncalls": 3,
+        "ccalls": 3,
+        "tottime_s": 0.0014,
+        "cumtime_s": 0.3705
+      },
+      {
+        "file": "data-analyst-platform/backend/app/date_engine.py",
+        "line": 723,
+        "func": "analyze_date_series_summary",
+        "ncalls": 3,
+        "ccalls": 3,
+        "tottime_s": 0.0046,
+        "cumtime_s": 0.3691
+      }
+    ]
+  },
+  "suggestions_all": {
+    "by_tottime": [
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<built-in method builtins.isinstance>",
+        "ncalls": 3259968,
+        "ccalls": 3258368,
+        "tottime_s": 0.3654,
+        "cumtime_s": 0.3849
+      },
+      {
+        "file": "data-analyst-platform/backend/app/main.py",
+        "line": 68,
+        "func": "_to_json_safe",
+        "ncalls": 215092,
+        "ccalls": 1,
+        "tottime_s": 0.3552,
+        "cumtime_s": 0.5942
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<method 'sub' of 're.Pattern' objects>",
+        "ncalls": 822453,
+        "ccalls": 822453,
+        "tottime_s": 0.3338,
+        "cumtime_s": 0.3339
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 131,
+        "func": "clean_numeric_value",
+        "ncalls": 119348,
+        "ccalls": 119348,
+        "tottime_s": 0.3316,
+        "cumtime_s": 1.5258
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/re/__init__.py",
+        "line": 183,
+        "func": "sub",
+        "ncalls": 720908,
+        "ccalls": 720908,
+        "tottime_s": 0.2741,
+        "cumtime_s": 0.8986
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/re/__init__.py",
+        "line": 330,
+        "func": "_compile",
+        "ncalls": 797702,
+        "ccalls": 797702,
+        "tottime_s": 0.2528,
+        "cumtime_s": 0.3764
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<method 'search' of 're.Pattern' objects>",
+        "ncalls": 388696,
+        "ccalls": 388696,
+        "tottime_s": 0.1593,
+        "cumtime_s": 0.1593
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 180,
+        "func": "words_to_number",
+        "ncalls": 137907,
+        "ccalls": 137907,
+        "tottime_s": 0.143,
+        "cumtime_s": 0.2268
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/pandas/core/tools/numeric.py",
+        "line": 44,
+        "func": "to_numeric",
+        "ncalls": 45,
+        "ccalls": 45,
+        "tottime_s": 0.1417,
+        "cumtime_s": 0.1473
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 122,
+        "func": "normalize_whitespace_string",
+        "ncalls": 158853,
+        "ccalls": 158853,
+        "tottime_s": 0.1215,
+        "cumtime_s": 0.5492
+      }
+    ],
+    "by_cumtime": [
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<built-in method builtins.next>",
+        "ncalls": 927,
+        "ccalls": 922,
+        "tottime_s": 0.0004,
+        "cumtime_s": 4.4983
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 1036,
+        "func": "get",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 4.4977
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/starlette/testclient.py",
+        "line": 468,
+        "func": "request",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 4.4977
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/starlette/testclient.py",
+        "line": 504,
+        "func": "get",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 4.4977
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 771,
+        "func": "request",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 4.4975
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 879,
+        "func": "send",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 4.4972
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/contextlib.py",
+        "line": 145,
+        "func": "__exit__",
+        "ncalls": 450,
+        "ccalls": 448,
+        "tottime_s": 0.0002,
+        "cumtime_s": 4.497
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 964,
+        "func": "_send_handling_redirects",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 4.497
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 1001,
+        "func": "_send_single_request",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0001,
+        "cumtime_s": 4.497
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 930,
+        "func": "_send_handling_auth",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 4.497
+      }
+    ]
+  },
+  "preview_app": {
+    "by_tottime": [
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 1184,
+        "func": "apply_pipeline",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.3729,
+        "cumtime_s": 3.3681
+      },
+      {
+        "file": "data-analyst-platform/backend/app/main.py",
+        "line": 68,
+        "func": "_to_json_safe",
+        "ncalls": 235435,
+        "ccalls": 117231,
+        "tottime_s": 0.3352,
+        "cumtime_s": 0.5897
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 131,
+        "func": "clean_numeric_value",
+        "ncalls": 266659,
+        "ccalls": 266659,
+        "tottime_s": 0.2568,
+        "cumtime_s": 1.0537
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 122,
+        "func": "normalize_whitespace_string",
+        "ncalls": 185624,
+        "ccalls": 185624,
+        "tottime_s": 0.148,
+        "cumtime_s": 0.6668
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 180,
+        "func": "words_to_number",
+        "ncalls": 111636,
+        "ccalls": 111636,
+        "tottime_s": 0.1188,
+        "cumtime_s": 0.1906
+      },
+      {
+        "file": "data-analyst-platform/backend/app/main.py",
+        "line": 521,
+        "func": "preview_cleaning_pipeline",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.1045,
+        "cumtime_s": 41.9517
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 243,
+        "func": "clean_email_value",
+        "ncalls": 9789,
+        "ccalls": 9789,
+        "tottime_s": 0.0234,
+        "cumtime_s": 0.1048
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 271,
+        "func": "clean_phone_value",
+        "ncalls": 9776,
+        "ccalls": 9776,
+        "tottime_s": 0.0208,
+        "cumtime_s": 0.0913
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 222,
+        "func": "clean_name_value",
+        "ncalls": 9824,
+        "ccalls": 9824,
+        "tottime_s": 0.0188,
+        "cumtime_s": 0.0908
+      },
+      {
+        "file": "data-analyst-platform/backend/app/date_engine.py",
+        "line": 324,
+        "func": "_vectorized_evaluate_series",
+        "ncalls": 21,
+        "ccalls": 21,
+        "tottime_s": 0.0095,
+        "cumtime_s": 0.3559
+      }
+    ],
+    "by_cumtime": [
+      {
+        "file": "data-analyst-platform/backend/app/main.py",
+        "line": 521,
+        "func": "preview_cleaning_pipeline",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.1045,
+        "cumtime_s": 41.9517
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 1184,
+        "func": "apply_pipeline",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.3729,
+        "cumtime_s": 3.3681
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 131,
+        "func": "clean_numeric_value",
+        "ncalls": 266659,
+        "ccalls": 266659,
+        "tottime_s": 0.2568,
+        "cumtime_s": 1.0537
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 122,
+        "func": "normalize_whitespace_string",
+        "ncalls": 185624,
+        "ccalls": 185624,
+        "tottime_s": 0.148,
+        "cumtime_s": 0.6668
+      },
+      {
+        "file": "data-analyst-platform/backend/app/main.py",
+        "line": 68,
+        "func": "_to_json_safe",
+        "ncalls": 235435,
+        "ccalls": 117231,
+        "tottime_s": 0.3352,
+        "cumtime_s": 0.5897
+      },
+      {
+        "file": "data-analyst-platform/backend/app/date_engine.py",
+        "line": 324,
+        "func": "_vectorized_evaluate_series",
+        "ncalls": 21,
+        "ccalls": 21,
+        "tottime_s": 0.0095,
+        "cumtime_s": 0.3559
+      },
+      {
+        "file": "data-analyst-platform/backend/app/date_engine.py",
+        "line": 916,
+        "func": "transform_date_series",
+        "ncalls": 3,
+        "ccalls": 3,
+        "tottime_s": 0.0041,
+        "cumtime_s": 0.2372
+      },
+      {
+        "file": "data-analyst-platform/backend/app/date_engine.py",
+        "line": 1092,
+        "func": "is_date_column_fast",
+        "ncalls": 18,
+        "ccalls": 18,
+        "tottime_s": 0.001,
+        "cumtime_s": 0.1938
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 180,
+        "func": "words_to_number",
+        "ncalls": 111636,
+        "ccalls": 111636,
+        "tottime_s": 0.1188,
+        "cumtime_s": 0.1906
+      },
+      {
+        "file": "data-analyst-platform/backend/app/date_engine.py",
+        "line": 440,
+        "func": "_run_extract_year_first",
+        "ncalls": 63,
+        "ccalls": 63,
+        "tottime_s": 0.0015,
+        "cumtime_s": 0.1076
+      }
+    ]
+  },
+  "preview_all": {
+    "by_tottime": [
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+        "line": 119,
+        "func": "deepcopy",
+        "ncalls": 25117126,
+        "ccalls": 34,
+        "tottime_s": 18.9376,
+        "cumtime_s": 37.5757
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<method 'get' of 'dict' objects>",
+        "ncalls": 50267739,
+        "ccalls": 50267739,
+        "tottime_s": 6.5983,
+        "cumtime_s": 6.5983
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+        "line": 218,
+        "func": "_deepcopy_dict",
+        "ncalls": 1477980,
+        "ccalls": 34,
+        "tottime_s": 6.2229,
+        "cumtime_s": 37.5755
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<built-in method builtins.id>",
+        "ncalls": 28073405,
+        "ccalls": 28073405,
+        "tottime_s": 2.4733,
+        "cumtime_s": 2.4733
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+        "line": 173,
+        "func": "_deepcopy_atomic",
+        "ncalls": 23639010,
+        "ccalls": 23639010,
+        "tottime_s": 1.54,
+        "cumtime_s": 1.54
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+        "line": 232,
+        "func": "_keep_alive",
+        "ncalls": 1478116,
+        "ccalls": 1478116,
+        "tottime_s": 0.631,
+        "cumtime_s": 0.9719
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+        "line": 192,
+        "func": "_deepcopy_list",
+        "ncalls": 136,
+        "ccalls": 136,
+        "tottime_s": 0.5841,
+        "cumtime_s": 37.5714
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<method 'append' of 'list' objects>",
+        "ncalls": 3063181,
+        "ccalls": 3063181,
+        "tottime_s": 0.3903,
+        "cumtime_s": 0.3903
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 1184,
+        "func": "apply_pipeline",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.3729,
+        "cumtime_s": 3.3681
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<built-in method builtins.isinstance>",
+        "ncalls": 3443068,
+        "ccalls": 3441538,
+        "tottime_s": 0.3573,
+        "cumtime_s": 0.3714
+      }
+    ],
+    "by_cumtime": [
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 1123,
+        "func": "post",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 42.043
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/starlette/testclient.py",
+        "line": 468,
+        "func": "request",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 42.043
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/starlette/testclient.py",
+        "line": 579,
+        "func": "post",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 42.043
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 771,
+        "func": "request",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 42.0427
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 879,
+        "func": "send",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 42.0424
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 964,
+        "func": "_send_handling_redirects",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 42.0423
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 1001,
+        "func": "_send_single_request",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 42.0423
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 930,
+        "func": "_send_handling_auth",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 42.0423
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<built-in method builtins.next>",
+        "ncalls": 23,
+        "ccalls": 18,
+        "tottime_s": 0.0,
+        "cumtime_s": 42.0422
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/starlette/testclient.py",
+        "line": 250,
+        "func": "handle_request",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0001,
+        "cumtime_s": 42.042
+      }
+    ]
+  },
+  "apply_app": {
+    "by_tottime": [
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 1184,
+        "func": "apply_pipeline",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.3894,
+        "cumtime_s": 3.4686
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 131,
+        "func": "clean_numeric_value",
+        "ncalls": 266659,
+        "ccalls": 266659,
+        "tottime_s": 0.263,
+        "cumtime_s": 1.071
+      },
+      {
+        "file": "data-analyst-platform/backend/app/profiling.py",
+        "line": 133,
+        "func": "profile_column",
+        "ncalls": 68,
+        "ccalls": 68,
+        "tottime_s": 0.1645,
+        "cumtime_s": 70.86
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 122,
+        "func": "normalize_whitespace_string",
+        "ncalls": 185624,
+        "ccalls": 185624,
+        "tottime_s": 0.1521,
+        "cumtime_s": 0.6812
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 180,
+        "func": "words_to_number",
+        "ncalls": 111636,
+        "ccalls": 111636,
+        "tottime_s": 0.1217,
+        "cumtime_s": 0.1939
+      },
+      {
+        "file": "data-analyst-platform/backend/app/profiling.py",
+        "line": 159,
+        "func": "profile_dataframe",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0816,
+        "cumtime_s": 94.5194
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 243,
+        "func": "clean_email_value",
+        "ncalls": 9789,
+        "ccalls": 9789,
+        "tottime_s": 0.0242,
+        "cumtime_s": 0.1088
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 271,
+        "func": "clean_phone_value",
+        "ncalls": 9776,
+        "ccalls": 9776,
+        "tottime_s": 0.0216,
+        "cumtime_s": 0.095
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 222,
+        "func": "clean_name_value",
+        "ncalls": 9824,
+        "ccalls": 9824,
+        "tottime_s": 0.0193,
+        "cumtime_s": 0.0933
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 2731,
+        "func": "detect_semantic_type",
+        "ncalls": 68,
+        "ccalls": 68,
+        "tottime_s": 0.0105,
+        "cumtime_s": 3.0966
+      }
+    ],
+    "by_cumtime": [
+      {
+        "file": "data-analyst-platform/backend/app/main.py",
+        "line": 464,
+        "func": "apply_cleaning_pipeline",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0039,
+        "cumtime_s": 105.464
+      },
+      {
+        "file": "data-analyst-platform/backend/app/profiling.py",
+        "line": 159,
+        "func": "profile_dataframe",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0816,
+        "cumtime_s": 94.5194
+      },
+      {
+        "file": "data-analyst-platform/backend/app/profiling.py",
+        "line": 133,
+        "func": "profile_column",
+        "ncalls": 68,
+        "ccalls": 68,
+        "tottime_s": 0.1645,
+        "cumtime_s": 70.86
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 1184,
+        "func": "apply_pipeline",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.3894,
+        "cumtime_s": 3.4686
+      },
+      {
+        "file": "data-analyst-platform/backend/app/profiling.py",
+        "line": 57,
+        "func": "_infer_semantic_type",
+        "ncalls": 68,
+        "ccalls": 68,
+        "tottime_s": 0.0076,
+        "cumtime_s": 3.1042
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 2731,
+        "func": "detect_semantic_type",
+        "ncalls": 68,
+        "ccalls": 68,
+        "tottime_s": 0.0105,
+        "cumtime_s": 3.0966
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 131,
+        "func": "clean_numeric_value",
+        "ncalls": 266659,
+        "ccalls": 266659,
+        "tottime_s": 0.263,
+        "cumtime_s": 1.071
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 122,
+        "func": "normalize_whitespace_string",
+        "ncalls": 185624,
+        "ccalls": 185624,
+        "tottime_s": 0.1521,
+        "cumtime_s": 0.6812
+      },
+      {
+        "file": "data-analyst-platform/backend/app/date_engine.py",
+        "line": 916,
+        "func": "transform_date_series",
+        "ncalls": 3,
+        "ccalls": 3,
+        "tottime_s": 0.0042,
+        "cumtime_s": 0.2404
+      },
+      {
+        "file": "data-analyst-platform/backend/app/validation_rules.py",
+        "line": 180,
+        "func": "words_to_number",
+        "ncalls": 111636,
+        "ccalls": 111636,
+        "tottime_s": 0.1217,
+        "cumtime_s": 0.1939
+      }
+    ]
+  },
+  "apply_all": {
+    "by_tottime": [
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+        "line": 119,
+        "func": "deepcopy",
+        "ncalls": 73135161,
+        "ccalls": 99,
+        "tottime_s": 51.3065,
+        "cumtime_s": 100.9141
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<method 'get' of 'dict' objects>",
+        "ncalls": 146301304,
+        "ccalls": 146301304,
+        "tottime_s": 17.7498,
+        "cumtime_s": 17.7498
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+        "line": 218,
+        "func": "_deepcopy_dict",
+        "ncalls": 4303530,
+        "ccalls": 99,
+        "tottime_s": 16.2974,
+        "cumtime_s": 100.9136
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<built-in method builtins.id>",
+        "ncalls": 81743186,
+        "ccalls": 81743186,
+        "tottime_s": 6.5577,
+        "cumtime_s": 6.5577
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+        "line": 173,
+        "func": "_deepcopy_atomic",
+        "ncalls": 68831235,
+        "ccalls": 68831235,
+        "tottime_s": 4.2741,
+        "cumtime_s": 4.2741
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+        "line": 232,
+        "func": "_keep_alive",
+        "ncalls": 4303926,
+        "ccalls": 4303926,
+        "tottime_s": 1.5809,
+        "cumtime_s": 2.488
+      },
+      {
+        "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+        "line": 192,
+        "func": "_deepcopy_list",
+        "ncalls": 396,
+        "ccalls": 396,
+        "tottime_s": 1.5783,
+        "cumtime_s": 100.9022
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<method 'append' of 'list' objects>",
+        "ncalls": 8712935,
+        "ccalls": 8712935,
+        "tottime_s": 1.0177,
+        "cumtime_s": 1.0177
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<method 'items' of 'dict' objects>",
+        "ncalls": 4304045,
+        "ccalls": 4304045,
+        "tottime_s": 0.574,
+        "cumtime_s": 0.574
+      },
+      {
+        "file": "data-analyst-platform/backend/app/cleaning.py",
+        "line": 1184,
+        "func": "apply_pipeline",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.3894,
+        "cumtime_s": 3.4686
+      }
+    ],
+    "by_cumtime": [
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 1123,
+        "func": "post",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 105.476
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/starlette/testclient.py",
+        "line": 468,
+        "func": "request",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 105.476
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/starlette/testclient.py",
+        "line": 579,
+        "func": "post",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 105.476
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 771,
+        "func": "request",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 105.4757
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 879,
+        "func": "send",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 105.4755
+      },
+      {
+        "file": "~",
+        "line": 0,
+        "func": "<built-in method builtins.next>",
+        "ncalls": 32,
+        "ccalls": 27,
+        "tottime_s": 0.0,
+        "cumtime_s": 105.4755
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 964,
+        "func": "_send_handling_redirects",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 105.4754
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 1001,
+        "func": "_send_single_request",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 105.4754
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/httpx/_client.py",
+        "line": 930,
+        "func": "_send_handling_auth",
+        "ncalls": 1,
+        "ccalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 105.4754
+      },
+      {
+        "file": "data-analyst-platform/backend/venv/Lib/site-packages/starlette/testclient.py",
+        "line": 444,
+        "func": "_portal_factory",
+        "ncalls": 2,
+        "ccalls": 2,
+        "tottime_s": 0.0,
+        "cumtime_s": 105.4752
+      }
+    ]
+  },
+  "combined_top10_app_tottime": [
+    {
+      "file": "data-analyst-platform/backend/app/cleaning.py",
+      "line": 131,
+      "func": "clean_numeric_value",
+      "ncalls": 652666,
+      "tottime_s": 0.8514,
+      "cumtime_s": 3.6505
+    },
+    {
+      "file": "data-analyst-platform/backend/app/cleaning.py",
+      "line": 1184,
+      "func": "apply_pipeline",
+      "ncalls": 2,
+      "tottime_s": 0.7623,
+      "cumtime_s": 6.8367
+    },
+    {
+      "file": "data-analyst-platform/backend/app/main.py",
+      "line": 68,
+      "func": "_to_json_safe",
+      "ncalls": 454520,
+      "tottime_s": 0.6975,
+      "cumtime_s": 1.1957
+    },
+    {
+      "file": "data-analyst-platform/backend/app/cleaning.py",
+      "line": 122,
+      "func": "normalize_whitespace_string",
+      "ncalls": 530101,
+      "tottime_s": 0.4217,
+      "cumtime_s": 1.8973
+    },
+    {
+      "file": "data-analyst-platform/backend/app/validation_rules.py",
+      "line": 180,
+      "func": "words_to_number",
+      "ncalls": 361179,
+      "tottime_s": 0.3835,
+      "cumtime_s": 0.6113
+    },
+    {
+      "file": "data-analyst-platform/backend/app/profiling.py",
+      "line": 133,
+      "func": "profile_column",
+      "ncalls": 91,
+      "tottime_s": 0.1658,
+      "cumtime_s": 71.0617
+    },
+    {
+      "file": "data-analyst-platform/backend/app/main.py",
+      "line": 521,
+      "func": "preview_cleaning_pipeline",
+      "ncalls": 1,
+      "tottime_s": 0.1045,
+      "cumtime_s": 41.9517
+    },
+    {
+      "file": "data-analyst-platform/backend/app/profiling.py",
+      "line": 159,
+      "func": "profile_dataframe",
+      "ncalls": 2,
+      "tottime_s": 0.0823,
+      "cumtime_s": 94.7355
+    },
+    {
+      "file": "data-analyst-platform/backend/app/cleaning.py",
+      "line": 243,
+      "func": "clean_email_value",
+      "ncalls": 19578,
+      "tottime_s": 0.0476,
+      "cumtime_s": 0.2136
+    },
+    {
+      "file": "data-analyst-platform/backend/app/cleaning.py",
+      "line": 271,
+      "func": "clean_phone_value",
+      "ncalls": 19552,
+      "tottime_s": 0.0424,
+      "cumtime_s": 0.1863
+    }
+  ],
+  "combined_top10_app_cumtime": [
+    {
+      "file": "data-analyst-platform/backend/app/main.py",
+      "line": 464,
+      "func": "apply_cleaning_pipeline",
+      "ncalls": 1,
+      "tottime_s": 0.0039,
+      "cumtime_s": 105.464
+    },
+    {
+      "file": "data-analyst-platform/backend/app/profiling.py",
+      "line": 159,
+      "func": "profile_dataframe",
+      "ncalls": 2,
+      "tottime_s": 0.0823,
+      "cumtime_s": 94.7355
+    },
+    {
+      "file": "data-analyst-platform/backend/app/profiling.py",
+      "line": 133,
+      "func": "profile_column",
+      "ncalls": 91,
+      "tottime_s": 0.1658,
+      "cumtime_s": 71.0617
+    },
+    {
+      "file": "data-analyst-platform/backend/app/main.py",
+      "line": 521,
+      "func": "preview_cleaning_pipeline",
+      "ncalls": 1,
+      "tottime_s": 0.1045,
+      "cumtime_s": 41.9517
+    },
+    {
+      "file": "data-analyst-platform/backend/app/cleaning.py",
+      "line": 1184,
+      "func": "apply_pipeline",
+      "ncalls": 2,
+      "tottime_s": 0.7623,
+      "cumtime_s": 6.8367
+    },
+    {
+      "file": "data-analyst-platform/backend/app/main.py",
+      "line": 262,
+      "func": "get_suggestions",
+      "ncalls": 1,
+      "tottime_s": 0.001,
+      "cumtime_s": 4.4816
+    },
+    {
+      "file": "data-analyst-platform/backend/app/ai_suggestions.py",
+      "line": 1061,
+      "func": "generate_ai_suggestions",
+      "ncalls": 1,
+      "tottime_s": 0.0013,
+      "cumtime_s": 3.6506
+    },
+    {
+      "file": "data-analyst-platform/backend/app/cleaning.py",
+      "line": 131,
+      "func": "clean_numeric_value",
+      "ncalls": 652666,
+      "tottime_s": 0.8514,
+      "cumtime_s": 3.6505
+    },
+    {
+      "file": "data-analyst-platform/backend/app/validation_rules.py",
+      "line": 2731,
+      "func": "detect_semantic_type",
+      "ncalls": 133,
+      "tottime_s": 0.0128,
+      "cumtime_s": 3.1243
+    },
+    {
+      "file": "data-analyst-platform/backend/app/profiling.py",
+      "line": 57,
+      "func": "_infer_semantic_type",
+      "ncalls": 91,
+      "tottime_s": 0.0076,
+      "cumtime_s": 3.1134
+    }
+  ],
+  "combined_top10_all_tottime": [
+    {
+      "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+      "line": 119,
+      "func": "deepcopy",
+      "ncalls": 98252287,
+      "tottime_s": 70.2441,
+      "cumtime_s": 138.4898
+    },
+    {
+      "file": "~",
+      "line": 0,
+      "func": "<method 'get' of 'dict' objects>",
+      "ncalls": 196596943,
+      "tottime_s": 24.3528,
+      "cumtime_s": 24.3528
+    },
+    {
+      "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+      "line": 218,
+      "func": "_deepcopy_dict",
+      "ncalls": 5781510,
+      "tottime_s": 22.5203,
+      "cumtime_s": 138.4891
+    },
+    {
+      "file": "~",
+      "line": 0,
+      "func": "<built-in method builtins.id>",
+      "ncalls": 109816731,
+      "tottime_s": 9.031,
+      "cumtime_s": 9.031
+    },
+    {
+      "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+      "line": 173,
+      "func": "_deepcopy_atomic",
+      "ncalls": 92470245,
+      "tottime_s": 5.8141,
+      "cumtime_s": 5.8141
+    },
+    {
+      "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+      "line": 232,
+      "func": "_keep_alive",
+      "ncalls": 5782042,
+      "tottime_s": 2.2119,
+      "cumtime_s": 3.4598
+    },
+    {
+      "file": "C:/Users/j9698/AppData/Local/Programs/Python/Python313/Lib/copy.py",
+      "line": 192,
+      "func": "_deepcopy_list",
+      "ncalls": 532,
+      "tottime_s": 2.1624,
+      "cumtime_s": 138.4736
+    },
+    {
+      "file": "~",
+      "line": 0,
+      "func": "<method 'append' of 'list' objects>",
+      "ncalls": 11799625,
+      "tottime_s": 1.4119,
+      "cumtime_s": 1.4119
+    },
+    {
+      "file": "~",
+      "line": 0,
+      "func": "<built-in method builtins.isinstance>",
+      "ncalls": 8358603,
+      "tottime_s": 0.9153,
+      "cumtime_s": 0.9611
+    },
+    {
+      "file": "~",
+      "line": 0,
+      "func": "<method 'sub' of 're.Pattern' objects>",
+      "ncalls": 2133271,
+      "tottime_s": 0.8895,
+      "cumtime_s": 0.8896
+    }
+  ]
+}
