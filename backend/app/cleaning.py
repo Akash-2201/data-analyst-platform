@@ -119,22 +119,46 @@ MISSING_TOKENS: set[str] = {
 }
 
 
+_WS_INVIS_RE = re.compile(r"[\u00a0\u200b\ufeff\u200e\u200f]")
+_WS_SPACE_RE = re.compile(r"[ \t\r\n]+")
+_NUM_DASH_PAIR_RE = re.compile(r"\d-\d")
+_NUM_CURR_WORDS_RE = re.compile(r"(?i)\b(rs|inr|usd|eur|gbp)\.?\s*")
+_NUM_CURR_SYM_RE = re.compile(r"[$€£₹¥%]")
+_NUM_NONDIGIT_RE = re.compile(r"[^\d.]")
+_NAME_BAD_CHAR_RE = re.compile(r"[^a-zA-Z\s.'\-]")
+_NAME_SPACE_RE = re.compile(r"\s+")
+_EMAIL_WS_RE = re.compile(r"\s+")
+_EMAIL_MULTI_AT_RE = re.compile(r"@+")
+_PHONE_ALPHA_RE = re.compile(r"[a-zA-Z]")
+_PHONE_NONDIGIT_RE = re.compile(r"\D")
+
+
 def normalize_whitespace_string(s: str) -> str:
     """Strip NBSP, zero-width chars, leading/trailing whitespace, and collapse inner space runs."""
-    if not isinstance(s, str):
+    if type(s) is not str:
         s = str(s)
-    s = re.sub(r"[\u00a0\u200b\ufeff\u200e\u200f]", "", s)
-    s = re.sub(r"[ \t\r\n]+", " ", s)
+    s = _WS_INVIS_RE.sub("", s)
+    s = _WS_SPACE_RE.sub(" ", s)
     return s.strip()
 
 
 def clean_numeric_value(val: Any) -> Any:
     """Normalize numeric values by stripping currency symbols, commas, and whitespace, parsing number words."""
-    if val is None or pd.isna(val):
+    if val is None:
         return None
-    if isinstance(val, (int, float)):
+    t = type(val)
+    if t is int:
         return val
-    s = normalize_whitespace_string(str(val))
+    if t is float:
+        return None if math.isnan(val) else val
+    if t is not str:
+        if pd.isna(val):
+            return None
+        if isinstance(val, (int, float)):
+            return val
+        s = normalize_whitespace_string(str(val))
+    else:
+        s = normalize_whitespace_string(val)
     if not s or s.lower() in MISSING_TOKENS:
         return None
 
@@ -145,14 +169,14 @@ def clean_numeric_value(val: Any) -> Any:
 
     # Check for negative format: leading minus, negative sign, or parentheses e.g. (1,000)
     is_neg = False
-    if (s.startswith("(") and s.endswith(")")) or s.startswith("-") or ("-" in s and not re.search(r"\d-\d", s)):
+    if (s.startswith("(") and s.endswith(")")) or s.startswith("-") or ("-" in s and not _NUM_DASH_PAIR_RE.search(s)):
         is_neg = True
 
     # Strip currency words and symbols
-    s_clean = re.sub(r"(?i)\b(rs|inr|usd|eur|gbp)\.?\s*", "", s)
-    s_clean = re.sub(r"[$€£₹¥%]", "", s_clean).strip()
+    s_clean = _NUM_CURR_WORDS_RE.sub("", s)
+    s_clean = _NUM_CURR_SYM_RE.sub("", s_clean).strip()
 
-    cleaned = re.sub(r"[^\d.]", "", s_clean)
+    cleaned = _NUM_NONDIGIT_RE.sub("", s_clean)
     if not cleaned or cleaned == ".":
         return None
     try:
@@ -160,6 +184,39 @@ def clean_numeric_value(val: Any) -> Any:
         return -num if is_neg else num
     except (ValueError, TypeError):
         return cleaned
+
+
+def _to_clean_numeric_series(series: pd.Series) -> pd.Series:
+    """Vectorized / memoized equivalent of pd.to_numeric(series.apply(clean_numeric_value), errors='coerce')."""
+    if pd.api.types.is_numeric_dtype(series.dtype) and not pd.api.types.is_bool_dtype(series.dtype):
+        if isinstance(series.dtype, pd.api.extensions.ExtensionDtype):
+            if series.isna().any():
+                return pd.Series(series.to_numpy(dtype="float64", na_value=np.nan), index=series.index)
+            if pd.api.types.is_integer_dtype(series.dtype):
+                return pd.Series(series.to_numpy(dtype="int64"), index=series.index)
+            return pd.Series(series.to_numpy(dtype="float64"), index=series.index)
+        return pd.to_numeric(series, errors="coerce")
+    cache: dict[Any, Any] = {}
+    out: list[Any] = []
+    for val in series.tolist():
+        if val is None:
+            out.append(None)
+            continue
+        t = type(val)
+        if t is float and math.isnan(val):
+            out.append(None)
+            continue
+        try:
+            key = (t, val)
+            if key in cache:
+                out.append(cache[key])
+            else:
+                res = clean_numeric_value(val)
+                cache[key] = res
+                out.append(res)
+        except TypeError:
+            out.append(clean_numeric_value(val))
+    return pd.to_numeric(pd.Series(out, index=series.index, dtype=object), errors="coerce")
 
 
 DEFAULT_PHONE_COUNTRY: str = "IN"
@@ -224,13 +281,13 @@ def clean_name_value(val: Any) -> tuple[str, bool]:
     Change case ONLY if the whole value is all-lowercase or all-uppercase (-> Title Case).
     Preserve mixed-case (McDonald, O'Brien, De Silva).
     """
-    if val is None or pd.isna(val):
+    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
         return "", False
     s = normalize_whitespace_string(val)
     if not s or s.lower() in MISSING_TOKENS:
         return "", False
-    s_cleaned = re.sub(r"[^a-zA-Z\s.'\-]", "", s)
-    s_cleaned = re.sub(r"\s+", " ", s_cleaned).strip()
+    s_cleaned = _NAME_BAD_CHAR_RE.sub("", s)
+    s_cleaned = _NAME_SPACE_RE.sub(" ", s_cleaned).strip()
     if not s_cleaned:
         return "", True
     if s_cleaned.islower() or s_cleaned.isupper():
@@ -245,13 +302,13 @@ def clean_email_value(val: Any) -> tuple[str | None, str, bool]:
     Fix known domain typos & tld typos (.con -> .com, .cmo -> .com).
     Returns (cleaned_val_or_None, status: 'valid'|'invalid'|'missing', changed: bool).
     """
-    if val is None or pd.isna(val):
+    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
         return None, "missing", False
     s = normalize_whitespace_string(str(val)).lower()
     if not s or s in MISSING_TOKENS:
         return None, "missing", False
-    s = re.sub(r"\s+", "", s)
-    s = re.sub(r"@+", "@", s)
+    s = _EMAIL_WS_RE.sub("", s)
+    s = _EMAIL_MULTI_AT_RE.sub("@", s)
     if "@" not in s:
         return None, "invalid", True
     parts = s.split("@", 1)
@@ -272,7 +329,7 @@ def clean_phone_value(val: Any, default_country: str = DEFAULT_PHONE_COUNTRY) ->
     """Clean phone value: strip non-digits, drop 91/0 for IN, require 10 digits starting 6-9.
     Returns (cleaned_phone_or_None, status: 'valid'|'invalid'|'missing', changed: bool).
     """
-    if val is None or pd.isna(val):
+    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
         return None, "missing", False
     s = normalize_whitespace_string(str(val))
     if s.endswith(".0"):
@@ -280,9 +337,9 @@ def clean_phone_value(val: Any, default_country: str = DEFAULT_PHONE_COUNTRY) ->
     if not s or s.lower() in MISSING_TOKENS:
         return None, "missing", False
     # If alphabetic characters exist, invalid
-    if re.search(r"[a-zA-Z]", s):
+    if _PHONE_ALPHA_RE.search(s):
         return None, "invalid", True
-    digits = re.sub(r"\D", "", s)
+    digits = _PHONE_NONDIGIT_RE.sub("", s)
     if default_country == "IN":
         if len(digits) == 12 and digits.startswith("91"):
             digits = digits[2:]
@@ -824,6 +881,7 @@ def suggest_cleaning_steps(df: pd.DataFrame, profile: dict[str, Any]) -> list[di
                 })
 
 
+        cached_coerced_all: pd.Series | None = None
         # Phase 3a & 4: Non-numeric text values or formatted numbers in numeric-typed columns (excluding phone)
         if not is_phone_col and not is_email_col and (
             inferred_type in ("numeric", "non_negative_numeric", "identifier", "currency", "salary", "age", "integer", "float", "quantity", "decimal")
@@ -835,10 +893,10 @@ def suggest_cleaning_steps(df: pd.DataFrame, profile: dict[str, Any]) -> list[di
                 raw_coerced = pd.to_numeric(non_null, errors="coerce")
                 raw_fails = int((non_null.notna() & raw_coerced.isna()).sum())
 
-                cleaned_non_null = non_null.apply(clean_numeric_value)
-                coerced = pd.to_numeric(cleaned_non_null, errors="coerce")
+                coerced = _to_clean_numeric_series(non_null)
                 failed_mask = non_null.notna() & coerced.isna()
                 unparseable_count = int(failed_mask.sum())
+                cached_coerced_all = coerced.reindex(col_series.index)
 
                 is_stored_as_text = str(col_series.dtype) == "object" or not pd.api.types.is_numeric_dtype(col_series)
 
@@ -868,8 +926,7 @@ def suggest_cleaning_steps(df: pd.DataFrame, profile: dict[str, Any]) -> list[di
         ):
             non_null = col_series.dropna()
             if len(non_null) >= 2:
-                cleaned_vals = non_null.apply(clean_numeric_value)
-                coerced_vals = pd.to_numeric(cleaned_vals, errors="coerce")
+                coerced_vals = _to_clean_numeric_series(non_null)
                 valid_count = int(coerced_vals.notna().sum())
                 # If ≥50% of non-null values become valid numbers after stripping
                 # currency symbols and commas, this is a numeric column in disguise
@@ -893,14 +950,16 @@ def suggest_cleaning_steps(df: pd.DataFrame, profile: dict[str, Any]) -> list[di
             or effective_type in ("currency", "salary", "age", "quantity")
             or pd.api.types.is_numeric_dtype(col_series)
         ):
-            coerced_nums = pd.to_numeric(col_series.apply(clean_numeric_value), errors="coerce")
+            coerced_nums = cached_coerced_all if cached_coerced_all is not None else _to_clean_numeric_series(col_series)
             neg_mask = coerced_nums < 0
             neg_count = int(neg_mask.sum())
             if neg_count > 0:
+                neg_pos = np.flatnonzero(neg_mask.to_numpy())
+                idx_vals = col_series.index[neg_pos].tolist()
+                raw_vals = col_series.iloc[neg_pos].tolist()
+                num_vals = coerced_nums.iloc[neg_pos].tolist()
                 flagged_items = []
-                for idx in col_series.index[neg_mask]:
-                    raw_v = col_series.loc[idx]
-                    num_v = coerced_nums.loc[idx]
+                for idx, raw_v, num_v in zip(idx_vals, raw_vals, num_vals):
                     sugg_v = abs(num_v) if pd.notna(num_v) else 0
                     if hasattr(sugg_v, "item"):
                         sugg_v = sugg_v.item()
@@ -1293,11 +1352,23 @@ def apply_pipeline(
                 if non_null_mask.any():
                     if not pd.api.types.is_object_dtype(cleaned_df[col].dtype):
                         cleaned_df[col] = cleaned_df[col].astype(object)
-                    cleaned_df.loc[non_null_mask, col] = (
-                        cleaned_df.loc[non_null_mask, col]
-                        .astype(str)
-                        .apply(normalize_whitespace_string)
-                    )
+                    raw_vals = cleaned_df[col].tolist()
+                    mask_list = non_null_mask.tolist()
+                    ws_cache: dict[Any, str] = {}
+                    for i, (is_nn, val) in enumerate(zip(mask_list, raw_vals)):
+                        if not is_nn:
+                            continue
+                        t = type(val)
+                        try:
+                            key = (t, val)
+                            res = ws_cache.get(key)
+                            if res is None:
+                                res = normalize_whitespace_string(str(val))
+                                ws_cache[key] = res
+                            raw_vals[i] = res
+                        except TypeError:
+                            raw_vals[i] = normalize_whitespace_string(str(val))
+                    cleaned_df[col] = pd.Series(raw_vals, index=cleaned_df.index, dtype=object)
         elif action == "flag_missing":
             col = params.get("column")
             if col and col in cleaned_df.columns:
@@ -1452,8 +1523,7 @@ def apply_pipeline(
                 is_phone = (col_lower in ("phone", "mobile", "contact_no")) or ("phone" in col_lower)
                 is_id = (col_lower in ("id", "record_id", "user_id")) or ("id" in col_lower and not col_lower.endswith("_idx"))
                 if not is_phone and not is_id:
-                    cleaned_series = cleaned_df[col].apply(clean_numeric_value)
-                    num = pd.to_numeric(cleaned_series, errors="coerce")
+                    num = _to_clean_numeric_series(cleaned_df[col])
                     num = num.mask(~np.isfinite(num.astype(float)), np.nan)
                     non_null = num.dropna()
                     if not non_null.empty and (non_null % 1 == 0).all():
@@ -1463,275 +1533,461 @@ def apply_pipeline(
         elif action == "flag_negative_values":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                cleaned_series = cleaned_df[col].apply(clean_numeric_value)
-                num = pd.to_numeric(cleaned_series, errors="coerce")
-                neg_mask = (num < 0).fillna(False)
+                num = _to_clean_numeric_series(cleaned_df[col])
+                neg_mask = (num < 0).fillna(False).astype(bool)
                 if neg_mask.any():
                     cleaned_df[f"{col}_flag_negative"] = neg_mask
         elif action == "flag_zero_values":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                cleaned_series = cleaned_df[col].apply(clean_numeric_value)
-                num = pd.to_numeric(cleaned_series, errors="coerce")
-                zero_mask = (num == 0).fillna(False)
+                num = _to_clean_numeric_series(cleaned_df[col])
+                zero_mask = (num == 0).fillna(False).astype(bool)
                 if zero_mask.any():
                     cleaned_df[f"{col}_flag_zero"] = zero_mask
         elif action == "flag_suspect_values":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                cleaned_series = cleaned_df[col].apply(clean_numeric_value)
-                num = pd.to_numeric(cleaned_series, errors="coerce")
+                num = _to_clean_numeric_series(cleaned_df[col])
                 sentinels = DOMAIN_RULES["amount"]["sentinels"]
-                suspect_mask = num.isin(sentinels).fillna(False)
+                suspect_mask = num.isin(sentinels).fillna(False).astype(bool)
                 if suspect_mask.any():
                     cleaned_df[f"{col}_flag_suspect"] = suspect_mask
         elif action == "flag_invalid_name":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                invalid_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                for idx, val in cleaned_df[col].items():
-                    if val is None or pd.isna(val):
+                vals = cleaned_df[col].tolist()
+                n_rows = len(vals)
+                inv_arr = [False] * n_rows
+                any_inv = False
+                any_chg = False
+                memo: dict[Any, tuple[int, Any]] = {}
+                for i, val in enumerate(vals):
+                    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
                         continue
-                    s_raw = normalize_whitespace_string(str(val))
-                    if not s_raw or s_raw.lower() in MISSING_TOKENS:
-                        continue
-                    cleaned_val, changed = clean_name_value(val)
-                    if not cleaned_val:
-                        cleaned_df.at[idx, col] = None
-                        invalid_mask.at[idx] = True
-                    elif changed:
-                        cleaned_df.at[idx, col] = cleaned_val
-                if invalid_mask.any():
-                    cleaned_df[f"{col}_flag_invalid"] = invalid_mask
+                    t = type(val)
+                    try:
+                        key = (t, val)
+                        cached = memo.get(key)
+                    except TypeError:
+                        key = None
+                        cached = None
+                    if cached is None:
+                        s_raw = normalize_whitespace_string(str(val))
+                        if not s_raw or s_raw.lower() in MISSING_TOKENS:
+                            cached = (0, val)
+                        else:
+                            cleaned_val, changed = clean_name_value(val)
+                            if not cleaned_val:
+                                cached = (1, None)
+                            elif changed:
+                                cached = (2, cleaned_val)
+                            else:
+                                cached = (0, val)
+                        if key is not None:
+                            memo[key] = cached
+                    code, out_v = cached
+                    if code == 1:
+                        vals[i] = None
+                        inv_arr[i] = True
+                        any_inv = True
+                        any_chg = True
+                    elif code == 2:
+                        vals[i] = out_v
+                        any_chg = True
+                if any_chg:
+                    cleaned_df[col] = pd.Series(vals, index=cleaned_df.index, dtype=object)
+                if any_inv:
+                    cleaned_df[f"{col}_flag_invalid"] = pd.Series(inv_arr, index=cleaned_df.index, dtype=bool)
         elif action == "flag_invalid_email":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                invalid_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                for idx, val in cleaned_df[col].items():
-                    if val is None or pd.isna(val):
+                vals = cleaned_df[col].tolist()
+                n_rows = len(vals)
+                inv_arr = [False] * n_rows
+                any_inv = False
+                any_chg = False
+                memo: dict[Any, tuple[int, Any]] = {}
+                for i, val in enumerate(vals):
+                    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
                         continue
-                    cleaned_val, status, changed = clean_email_value(val)
-                    if status == "invalid":
-                        cleaned_df.at[idx, col] = None
-                        invalid_mask.at[idx] = True
-                    elif status == "valid" and changed:
-                        cleaned_df.at[idx, col] = cleaned_val
-                if invalid_mask.any():
-                    cleaned_df[f"{col}_flag_invalid"] = invalid_mask
+                    t = type(val)
+                    try:
+                        key = (t, val)
+                        cached = memo.get(key)
+                    except TypeError:
+                        key = None
+                        cached = None
+                    if cached is None:
+                        cleaned_val, status, changed = clean_email_value(val)
+                        if status == "invalid":
+                            cached = (1, None)
+                        elif status == "valid" and changed:
+                            cached = (2, cleaned_val)
+                        else:
+                            cached = (0, val)
+                        if key is not None:
+                            memo[key] = cached
+                    code, out_v = cached
+                    if code == 1:
+                        vals[i] = None
+                        inv_arr[i] = True
+                        any_inv = True
+                        any_chg = True
+                    elif code == 2:
+                        vals[i] = out_v
+                        any_chg = True
+                if any_chg:
+                    cleaned_df[col] = pd.Series(vals, index=cleaned_df.index, dtype=object)
+                if any_inv:
+                    cleaned_df[f"{col}_flag_invalid"] = pd.Series(inv_arr, index=cleaned_df.index, dtype=bool)
         elif action == "flag_invalid_phone":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                cleaned_df[col] = cleaned_df[col].astype(object)
-                invalid_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                for idx, val in cleaned_df[col].items():
-                    if val is None or pd.isna(val):
+                if not pd.api.types.is_object_dtype(cleaned_df[col].dtype):
+                    cleaned_df[col] = cleaned_df[col].astype(object)
+                vals = cleaned_df[col].tolist()
+                n_rows = len(vals)
+                inv_arr = [False] * n_rows
+                any_inv = False
+                any_chg = False
+                memo: dict[Any, tuple[int, Any]] = {}
+                for i, val in enumerate(vals):
+                    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
                         continue
-                    cleaned_val, status, changed = clean_phone_value(val)
-                    if status == "invalid":
-                        cleaned_df.at[idx, col] = None
-                        invalid_mask.at[idx] = True
-                    elif status == "valid" and (changed or not isinstance(val, str)):
-                        cleaned_df.at[idx, col] = cleaned_val
-                if invalid_mask.any():
-                    cleaned_df[f"{col}_flag_invalid"] = invalid_mask
+                    t = type(val)
+                    try:
+                        key = (t, val)
+                        cached = memo.get(key)
+                    except TypeError:
+                        key = None
+                        cached = None
+                    if cached is None:
+                        cleaned_val, status, changed = clean_phone_value(val)
+                        if status == "invalid":
+                            cached = (1, None)
+                        elif status == "valid" and (changed or not isinstance(val, str)):
+                            cached = (2, cleaned_val)
+                        else:
+                            cached = (0, val)
+                        if key is not None:
+                            memo[key] = cached
+                    code, out_v = cached
+                    if code == 1:
+                        vals[i] = None
+                        inv_arr[i] = True
+                        any_inv = True
+                        any_chg = True
+                    elif code == 2:
+                        vals[i] = out_v
+                        any_chg = True
+                if any_chg:
+                    cleaned_df[col] = pd.Series(vals, index=cleaned_df.index, dtype=object)
+                if any_inv:
+                    cleaned_df[f"{col}_flag_invalid"] = pd.Series(inv_arr, index=cleaned_df.index, dtype=bool)
         elif action == "flag_invalid_age":
             col = params.get("column")
             if col and col in cleaned_df.columns:
                 min_age = DOMAIN_RULES["age"]["min"]
                 max_age = DOMAIN_RULES["age"]["max"]
-                invalid_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                new_vals: list[Any] = []
-                for idx, val in cleaned_df[col].items():
-                    if val is None or pd.isna(val):
-                        new_vals.append(None)
+                vals = cleaned_df[col].tolist()
+                n_rows = len(vals)
+                inv_arr = [False] * n_rows
+                new_vals: list[Any] = [None] * n_rows
+                any_inv = False
+                memo: dict[Any, tuple[bool, Any]] = {}
+                for i, val in enumerate(vals):
+                    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
                         continue
-                    s_raw = normalize_whitespace_string(str(val))
-                    if not s_raw or s_raw.lower() in MISSING_TOKENS:
-                        new_vals.append(None)
-                        continue
-                    parsed = clean_numeric_value(val)
+                    t = type(val)
                     try:
-                        num = float(parsed)
-                        if pd.isna(num) or not math.isfinite(num):
-                            raise ValueError
-                    except (ValueError, TypeError):
-                        new_vals.append(None)
-                        invalid_mask.at[idx] = True
-                        continue
-                    if num < min_age or num > max_age:
-                        new_vals.append(None)
-                        invalid_mask.at[idx] = True
-                    else:
-                        new_vals.append(int(num) if num % 1 == 0 else num)
+                        key = (t, val)
+                        cached = memo.get(key)
+                    except TypeError:
+                        key = None
+                        cached = None
+                    if cached is None:
+                        s_raw = normalize_whitespace_string(str(val))
+                        if not s_raw or s_raw.lower() in MISSING_TOKENS:
+                            cached = (False, None)
+                        else:
+                            parsed = clean_numeric_value(val)
+                            try:
+                                num = float(parsed)
+                                if pd.isna(num) or not math.isfinite(num):
+                                    raise ValueError
+                                if num < min_age or num > max_age:
+                                    cached = (True, None)
+                                else:
+                                    cached = (False, int(num) if num % 1 == 0 else num)
+                            except (ValueError, TypeError):
+                                cached = (True, None)
+                        if key is not None:
+                            memo[key] = cached
+                    is_inv, out_v = cached
+                    new_vals[i] = out_v
+                    if is_inv:
+                        inv_arr[i] = True
+                        any_inv = True
                 num_series = pd.to_numeric(pd.Series(new_vals, index=cleaned_df.index), errors="coerce")
                 non_null = num_series.dropna()
                 if not non_null.empty and (non_null % 1 == 0).all():
                     cleaned_df[col] = num_series.astype("Int64")
                 else:
                     cleaned_df[col] = num_series
-                if invalid_mask.any():
-                    cleaned_df[f"{col}_flag_invalid"] = invalid_mask
+                if any_inv:
+                    cleaned_df[f"{col}_flag_invalid"] = pd.Series(inv_arr, index=cleaned_df.index, dtype=bool)
         elif action in ("flag_invalid_currency", "flag_invalid_salary"):
             col = params.get("column")
             if col and col in cleaned_df.columns:
                 sentinels = DOMAIN_RULES["amount"]["sentinels"]
-                invalid_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                suspect_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                new_vals = []
+                vals = cleaned_df[col].tolist()
+                n_rows = len(vals)
+                inv_arr = [False] * n_rows
+                sus_arr = [False] * n_rows
+                new_vals: list[Any] = [None] * n_rows
+                any_inv = False
+                any_sus = False
                 changed_any = False
-                for idx, val in cleaned_df[col].items():
-                    if val is None or pd.isna(val):
-                        new_vals.append(val)
+                memo: dict[Any, tuple[bool, bool, bool, Any]] = {}
+                for i, val in enumerate(vals):
+                    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
+                        new_vals[i] = val
                         continue
-                    s_raw = normalize_whitespace_string(str(val))
-                    if not s_raw or s_raw.lower() in MISSING_TOKENS:
-                        new_vals.append(None)
-                        changed_any = True
-                        continue
-                    parsed = clean_numeric_value(val)
+                    t = type(val)
                     try:
-                        num = float(parsed)
-                        if pd.isna(num) or not math.isfinite(num):
-                            raise ValueError
-                    except (ValueError, TypeError):
-                        new_vals.append(None)
-                        invalid_mask.at[idx] = True
-                        changed_any = True
-                        continue
-                    if num < 0:
-                        new_vals.append(None)
-                        invalid_mask.at[idx] = True
-                        changed_any = True
-                    elif num in sentinels:
-                        new_vals.append(val)
-                        suspect_mask.at[idx] = True
-                    else:
-                        if isinstance(val, str):
-                            new_vals.append(num)
-                            changed_any = True
+                        key = (t, val)
+                        cached = memo.get(key)
+                    except TypeError:
+                        key = None
+                        cached = None
+                    if cached is None:
+                        s_raw = normalize_whitespace_string(str(val))
+                        if not s_raw or s_raw.lower() in MISSING_TOKENS:
+                            cached = (False, False, True, None)
                         else:
-                            new_vals.append(val)
+                            parsed = clean_numeric_value(val)
+                            try:
+                                num = float(parsed)
+                                if pd.isna(num) or not math.isfinite(num):
+                                    raise ValueError
+                                if num < 0:
+                                    cached = (True, False, True, None)
+                                elif num in sentinels:
+                                    cached = (False, True, False, val)
+                                elif isinstance(val, str):
+                                    cached = (False, False, True, num)
+                                else:
+                                    cached = (False, False, False, val)
+                            except (ValueError, TypeError):
+                                cached = (True, False, True, None)
+                        if key is not None:
+                            memo[key] = cached
+                    is_inv, is_sus, chg, out_v = cached
+                    new_vals[i] = out_v
+                    if is_inv:
+                        inv_arr[i] = True
+                        any_inv = True
+                    if is_sus:
+                        sus_arr[i] = True
+                        any_sus = True
+                    if chg:
+                        changed_any = True
                 if changed_any:
                     cleaned_df[col] = pd.to_numeric(pd.Series(new_vals, index=cleaned_df.index), errors="coerce")
-                if invalid_mask.any():
-                    cleaned_df[f"{col}_flag_invalid"] = invalid_mask
-                if suspect_mask.any():
-                    cleaned_df[f"{col}_flag_suspect"] = suspect_mask
+                if any_inv:
+                    cleaned_df[f"{col}_flag_invalid"] = pd.Series(inv_arr, index=cleaned_df.index, dtype=bool)
+                if any_sus:
+                    cleaned_df[f"{col}_flag_suspect"] = pd.Series(sus_arr, index=cleaned_df.index, dtype=bool)
         elif action in ("flag_invalid_latitude", "flag_invalid_longitude"):
             col = params.get("column")
             if col and col in cleaned_df.columns:
                 rule_key = "latitude" if action == "flag_invalid_latitude" else "longitude"
                 min_v = DOMAIN_RULES[rule_key]["min"]
                 max_v = DOMAIN_RULES[rule_key]["max"]
-                invalid_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                new_vals = []
-                for idx, val in cleaned_df[col].items():
-                    if val is None or pd.isna(val):
-                        new_vals.append(None)
+                vals = cleaned_df[col].tolist()
+                n_rows = len(vals)
+                inv_arr = [False] * n_rows
+                new_vals = [None] * n_rows
+                any_inv = False
+                memo: dict[Any, tuple[bool, Any]] = {}
+                for i, val in enumerate(vals):
+                    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
                         continue
-                    s_raw = normalize_whitespace_string(str(val))
-                    if not s_raw:
-                        new_vals.append(None)
-                        continue
-                    if s_raw.lower() in MISSING_TOKENS:
-                        new_vals.append(None)
-                        if s_raw.lower() in ("unknown", "not available"):
-                            invalid_mask.at[idx] = True
-                        continue
+                    t = type(val)
                     try:
-                        num = float(s_raw)
-                        if pd.isna(num) or not math.isfinite(num):
-                            raise ValueError
-                    except (ValueError, TypeError):
-                        new_vals.append(None)
-                        invalid_mask.at[idx] = True
-                        continue
-                    if num < min_v or num > max_v:
-                        new_vals.append(None)
-                        invalid_mask.at[idx] = True
-                    else:
-                        new_vals.append(num)
+                        key = (t, val)
+                        cached = memo.get(key)
+                    except TypeError:
+                        key = None
+                        cached = None
+                    if cached is None:
+                        s_raw = normalize_whitespace_string(str(val))
+                        if not s_raw:
+                            cached = (False, None)
+                        elif s_raw.lower() in MISSING_TOKENS:
+                            cached = (s_raw.lower() in ("unknown", "not available"), None)
+                        else:
+                            try:
+                                num = float(s_raw)
+                                if pd.isna(num) or not math.isfinite(num):
+                                    raise ValueError
+                                if num < min_v or num > max_v:
+                                    cached = (True, None)
+                                else:
+                                    cached = (False, num)
+                            except (ValueError, TypeError):
+                                cached = (True, None)
+                        if key is not None:
+                            memo[key] = cached
+                    is_inv, out_v = cached
+                    new_vals[i] = out_v
+                    if is_inv:
+                        inv_arr[i] = True
+                        any_inv = True
                 cleaned_df[col] = pd.to_numeric(pd.Series(new_vals, index=cleaned_df.index), errors="coerce")
-                if invalid_mask.any():
-                    cleaned_df[f"{col}_flag_invalid"] = invalid_mask
+                if any_inv:
+                    cleaned_df[f"{col}_flag_invalid"] = pd.Series(inv_arr, index=cleaned_df.index, dtype=bool)
         elif action in ("flag_invalid_date", "flag_invalid_dob"):
             col = params.get("column")
             if col and col in cleaned_df.columns and col not in handled_date_cols:
                 date_order = params.get("date_order") or col_date_orders.get(col) or analyze_column_date_order(cleaned_df[col])
                 if pd.api.types.is_datetime64_any_dtype(cleaned_df[col].dtype):
                     cleaned_df[col] = cleaned_df[col].astype(object)
-                invalid_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                ambig_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                suspect_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                for idx, val in cleaned_df[col].items():
-                    if val is None or pd.isna(val):
+                vals = cleaned_df[col].tolist()
+                n_rows = len(vals)
+                inv_arr = [False] * n_rows
+                amb_arr = [False] * n_rows
+                sus_arr = [False] * n_rows
+                any_inv = False
+                any_amb = False
+                any_sus = False
+                any_chg = False
+                memo: dict[Any, tuple[int, Any]] = {}
+                for i, val in enumerate(vals):
+                    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
                         continue
-                    parsed_val, status, changed = parse_explicit_date(val, date_order=date_order)
-                    if status == "invalid":
-                        cleaned_df.at[idx, col] = None
-                        invalid_mask.at[idx] = True
-                    elif status == "ambiguous":
-                        ambig_mask.at[idx] = True
-                    elif status == "suspect":
-                        if changed and parsed_val is not None:
-                            cleaned_df.at[idx, col] = parsed_val
-                        suspect_mask.at[idx] = True
-                    elif status == "valid" and changed and parsed_val is not None:
-                        cleaned_df.at[idx, col] = parsed_val
-                if invalid_mask.any():
-                    cleaned_df[f"{col}_flag_invalid"] = invalid_mask
-                if ambig_mask.any():
-                    cleaned_df[f"{col}_flag_ambiguous"] = ambig_mask
-                if suspect_mask.any():
-                    cleaned_df[f"{col}_flag_suspect"] = suspect_mask
+                    t = type(val)
+                    try:
+                        key = (t, val)
+                        cached = memo.get(key)
+                    except TypeError:
+                        key = None
+                        cached = None
+                    if cached is None:
+                        parsed_val, status, changed = parse_explicit_date(val, date_order=date_order)
+                        if status == "invalid":
+                            cached = (1, None)
+                        elif status == "ambiguous":
+                            cached = (2, val)
+                        elif status == "suspect":
+                            cached = (3, parsed_val if (changed and parsed_val is not None) else val)
+                        elif status == "valid" and changed and parsed_val is not None:
+                            cached = (4, parsed_val)
+                        else:
+                            cached = (0, val)
+                        if key is not None:
+                            memo[key] = cached
+                    code, out_v = cached
+                    if code == 1:
+                        vals[i] = None
+                        inv_arr[i] = True
+                        any_inv = True
+                        any_chg = True
+                    elif code == 2:
+                        amb_arr[i] = True
+                        any_amb = True
+                    elif code == 3:
+                        if out_v is not val:
+                            vals[i] = out_v
+                            any_chg = True
+                        sus_arr[i] = True
+                        any_sus = True
+                    elif code == 4:
+                        vals[i] = out_v
+                        any_chg = True
+                if any_chg:
+                    cleaned_df[col] = pd.Series(vals, index=cleaned_df.index, dtype=object)
+                if any_inv:
+                    cleaned_df[f"{col}_flag_invalid"] = pd.Series(inv_arr, index=cleaned_df.index, dtype=bool)
+                if any_amb:
+                    cleaned_df[f"{col}_flag_ambiguous"] = pd.Series(amb_arr, index=cleaned_df.index, dtype=bool)
+                if any_sus:
+                    cleaned_df[f"{col}_flag_suspect"] = pd.Series(sus_arr, index=cleaned_df.index, dtype=bool)
         elif action == "flag_invalid_quantity":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                invalid_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                neg_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                zero_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
-                new_vals = []
-                for idx, val in cleaned_df[col].items():
-                    if val is None or pd.isna(val):
-                        new_vals.append(None)
+                vals = cleaned_df[col].tolist()
+                n_rows = len(vals)
+                inv_arr = [False] * n_rows
+                neg_arr = [False] * n_rows
+                zero_arr = [False] * n_rows
+                new_vals = [None] * n_rows
+                any_inv = False
+                any_neg = False
+                any_zero = False
+                memo: dict[Any, tuple[bool, bool, bool, Any]] = {}
+                for i, val in enumerate(vals):
+                    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
                         continue
-                    s_raw = normalize_whitespace_string(str(val))
-                    if not s_raw or s_raw.lower() in MISSING_TOKENS:
-                        new_vals.append(None)
-                        continue
-                    parsed = clean_numeric_value(val)
+                    t = type(val)
                     try:
-                        num = float(parsed)
-                        if pd.isna(num) or not math.isfinite(num):
-                            raise ValueError
-                    except (ValueError, TypeError):
-                        new_vals.append(None)
-                        invalid_mask.at[idx] = True
-                        continue
-                    if num < 0:
-                        neg_mask.at[idx] = True
-                    elif num == 0:
-                        zero_mask.at[idx] = True
-                    if num % 1 != 0:
-                        invalid_mask.at[idx] = True
-                    new_vals.append(int(num) if num % 1 == 0 else num)
+                        key = (t, val)
+                        cached = memo.get(key)
+                    except TypeError:
+                        key = None
+                        cached = None
+                    if cached is None:
+                        s_raw = normalize_whitespace_string(str(val))
+                        if not s_raw or s_raw.lower() in MISSING_TOKENS:
+                            cached = (False, False, False, None)
+                        else:
+                            parsed = clean_numeric_value(val)
+                            try:
+                                num = float(parsed)
+                                if pd.isna(num) or not math.isfinite(num):
+                                    raise ValueError
+                                is_neg = num < 0
+                                is_zero = num == 0
+                                is_frac = num % 1 != 0
+                                out_v = int(num) if not is_frac else num
+                                cached = (is_frac, is_neg, is_zero, out_v)
+                            except (ValueError, TypeError):
+                                cached = (True, False, False, None)
+                        if key is not None:
+                            memo[key] = cached
+                    is_inv, is_neg, is_zero, out_v = cached
+                    new_vals[i] = out_v
+                    if is_inv:
+                        inv_arr[i] = True
+                        any_inv = True
+                    if is_neg:
+                        neg_arr[i] = True
+                        any_neg = True
+                    if is_zero:
+                        zero_arr[i] = True
+                        any_zero = True
                 num_series = pd.to_numeric(pd.Series(new_vals, index=cleaned_df.index), errors="coerce")
                 non_null = num_series.dropna()
                 if not non_null.empty and (non_null % 1 == 0).all():
                     cleaned_df[col] = num_series.astype("Int64")
                 else:
                     cleaned_df[col] = num_series
-                if invalid_mask.any():
-                    cleaned_df[f"{col}_flag_invalid"] = invalid_mask
-                if neg_mask.any():
-                    cleaned_df[f"{col}_flag_negative"] = neg_mask
-                if zero_mask.any():
-                    cleaned_df[f"{col}_flag_zero"] = zero_mask
+                if any_inv:
+                    cleaned_df[f"{col}_flag_invalid"] = pd.Series(inv_arr, index=cleaned_df.index, dtype=bool)
+                if any_neg:
+                    cleaned_df[f"{col}_flag_negative"] = pd.Series(neg_arr, index=cleaned_df.index, dtype=bool)
+                if any_zero:
+                    cleaned_df[f"{col}_flag_zero"] = pd.Series(zero_arr, index=cleaned_df.index, dtype=bool)
         elif action == "flag_invalid_id":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                cleaned_df[col] = cleaned_df[col].astype(object)
-                reassigned_mask = pd.Series(False, index=cleaned_df.index, dtype=bool)
+                if not pd.api.types.is_object_dtype(cleaned_df[col].dtype):
+                    cleaned_df[col] = cleaned_df[col].astype(object)
+                vals = cleaned_df[col].tolist()
+                n_rows = len(vals)
+                reas_arr = [False] * n_rows
+                any_reas = False
+                any_chg = False
 
                 # Detect dominant ID pattern (e.g. REC-1001 -> prefix='REC-', width=4, max_num=1115)
                 id_pattern_re = re.compile(r"^([A-Za-z_\-\s]*?)(\d+)$")
@@ -1740,8 +1996,8 @@ def apply_pipeline(
                 prefix_width: dict[str, int] = {}
                 all_existing_ids: set[str] = set()
 
-                for val in cleaned_df[col]:
-                    if val is None or pd.isna(val):
+                for val in vals:
+                    if val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val)):
                         continue
                     s = normalize_whitespace_string(str(val))
                     if not s or s.lower() in MISSING_TOKENS:
@@ -1765,9 +2021,9 @@ def apply_pipeline(
                     num_width = 4
 
                 seen_so_far: set[str] = set()
-                for idx, val in cleaned_df[col].items():
+                for i, val in enumerate(vals):
                     s = ""
-                    if val is not None and not pd.isna(val):
+                    if not (val is None or (type(val) is float and math.isnan(val)) or (type(val) is not str and pd.isna(val))):
                         s = normalize_whitespace_string(str(val))
                     is_blank = (not s) or (s.lower() in MISSING_TOKENS)
                     is_collision = (not is_blank) and (s in seen_so_far)
@@ -1778,17 +2034,22 @@ def apply_pipeline(
                             next_num += 1
                             if candidate not in all_existing_ids and candidate not in seen_so_far:
                                 break
-                        cleaned_df.at[idx, col] = candidate
+                        vals[i] = candidate
                         all_existing_ids.add(candidate)
                         seen_so_far.add(candidate)
-                        reassigned_mask.at[idx] = True
+                        reas_arr[i] = True
+                        any_reas = True
+                        any_chg = True
                     else:
                         if s != str(val):
-                            cleaned_df.at[idx, col] = s
+                            vals[i] = s
+                            any_chg = True
                         seen_so_far.add(s)
 
-                if reassigned_mask.any():
-                    cleaned_df[f"{col}_flag_reassigned"] = reassigned_mask
+                if any_chg:
+                    cleaned_df[col] = pd.Series(vals, index=cleaned_df.index, dtype=object)
+                if any_reas:
+                    cleaned_df[f"{col}_flag_reassigned"] = pd.Series(reas_arr, index=cleaned_df.index, dtype=bool)
         elif action == "flag_possible_duplicates":
             key_cols = params.get("columns") or []
             if key_cols:
@@ -1815,8 +2076,7 @@ def apply_pipeline(
         elif action == "clip_negative_to_null":
             col = params.get("column")
             if col and col in cleaned_df.columns:
-                cleaned_series = cleaned_df[col].apply(clean_numeric_value)
-                num = pd.to_numeric(cleaned_series, errors="coerce")
+                num = _to_clean_numeric_series(cleaned_df[col])
                 neg_mask = (num < 0).fillna(False)
                 if neg_mask.any():
                     if str(cleaned_df[col].dtype) != "Int64" and pd.api.types.is_integer_dtype(cleaned_df[col].dtype):
@@ -1855,8 +2115,7 @@ def apply_pipeline(
                 col_lower = col.lower()
                 is_phone = (col_lower in ("phone", "mobile", "contact_no")) or ("phone" in col_lower)
                 if not is_phone:
-                    cleaned_series = cleaned_df[col].apply(clean_numeric_value)
-                    num = pd.to_numeric(cleaned_series, errors="coerce")
+                    num = _to_clean_numeric_series(cleaned_df[col])
                     non_null = num.dropna()
                     if not non_null.empty:
                         q1 = non_null.quantile(0.25)
@@ -1864,7 +2123,7 @@ def apply_pipeline(
                         iqr = q3 - q1
                         lower_fence = q1 - 1.5 * iqr
                         upper_fence = q3 + 1.5 * iqr
-                        outlier_mask = ((num < lower_fence) | (num > upper_fence)).fillna(False)
+                        outlier_mask = ((num < lower_fence) | (num > upper_fence)).fillna(False).astype(bool)
                         if outlier_mask.any():
                             cleaned_df[f"{col}_outlier"] = outlier_mask
 

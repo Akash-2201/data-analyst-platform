@@ -137,6 +137,7 @@ def profile_column(series: pd.Series) -> dict[str, Any]:
     non_null = series.dropna()
     missing_pct = _safe(round(100 * missing / total, 2)) if total else 0
 
+    non_null_nunique = int(non_null.nunique())
     column_report: dict[str, Any] = {
         "name": series.name,
         "dtype": dtype_str,
@@ -144,8 +145,8 @@ def profile_column(series: pd.Series) -> dict[str, Any]:
         "missing_count": missing,
         "missing_pct": missing_pct,
         "missing_classification": classify_missing_percentage(missing_pct if isinstance(missing_pct, (int, float)) else 0),
-        "unique_count": int(non_null.nunique()),
-        "unique_pct": _safe(round(100 * non_null.nunique() / total, 2)) if total else 0,
+        "unique_count": non_null_nunique,
+        "unique_pct": _safe(round(100 * non_null_nunique / total, 2)) if total else 0,
         "sample_values": [_safe(v) for v in non_null.astype(str).unique()[:5]],
     }
 

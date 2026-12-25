@@ -6,7 +6,7 @@
 ## Steps
 - [x] STEP 0: BASELINE (capture golden outputs for 7 inputs + cell-by-cell comparison script)
 - [x] STEP 1: MEASURE (profile suggestions, preview, apply at 10k rows; 10 slowest functions)
-- [ ] STEP 2: FASTER PROCESSING (vectorize slow loops, unique-value mapping where safe, preserve text phones/Int64/real blanks)
+- [x] STEP 2: FASTER PROCESSING (vectorize slow loops, unique-value mapping where safe, preserve text phones/Int64/real blanks)
 - [ ] STEP 3: LESS MEMORY (remove unnecessary DataFrame copies, cap DATASETS cache by memory, reload from storage on miss)
 - [ ] STEP 4: SEND LESS DATA (paginate suggestions row lists, flagged values, preview changes at 50/page; Apply all & edits survive page changes)
 - [ ] STEP 5: LOADING INDICATOR (spinner, elapsed time, approximate estimate, "Taking longer than expected", button disable, readable error)
@@ -27,6 +27,12 @@
   9. `backend/app/cleaning.py:243 clean_email_value` — 0.0476s self / 0.2136s cum (19,578 calls)
   10. `backend/app/cleaning.py:271 clean_phone_value` — 0.0424s self / 0.1863s cum (19,552 calls)
 - Also notable in `suggestions`: `suggest_cleaning_steps` (2.9559s cum), `detect_semantic_type` (3.0966s cum in apply / 68 calls), `date_engine._vectorized_evaluate_series` (0.6082s cum), `validate_phone` / `validate_name` / `validate_email` / `validate_currency` / `validate_decimal`.
+
+## STEP 2 Results (`messy_10k.csv`, Gemini mocked, TestClient)
+- Popped `cleaning_log` and `date_preview_stats` from `cleaned_df.attrs` immediately after `apply_pipeline` in `main.py` (`apply_cleaning_pipeline` and `preview_cleaning_pipeline`), eliminating 73M+ `copy.deepcopy` calls on `df.attrs` during profiling/diffing.
+- Precompiled hot regexes in `cleaning.py` and `validation_rules.py`, added `_to_clean_numeric_series`, replaced row-by-row `.at[idx, col]` loops in `apply_pipeline` with `(type(v), v)` memoized list passes + bulk column assignment (keeping `date_order` column-context and `flag_invalid_id` stateful/sequential), fixed O(N²) scan in `validate_name`, added `(type(v), v)` memoization to pure single-value validators in `validation_rules.py`, fast-pathed primitive types in `_to_json_safe`, and deduplicated `non_null.nunique()` in `profiling.py`.
+- 10k CSV timings after STEP 2: `upload=0.513s`, `suggestions=1.076s`, `preview=1.155s`, `apply=1.531s` (vs baseline Step 3 loadtest `suggestions=2.076s`, `preview=9.630s`, `apply=23.448s`).
+- Verified: 7/7 golden comparisons PASS (exact cells + dtypes), 74 pytest passed (2 skipped), `npm run build` passed.
 
 ## Golden Inputs
 1. `backend/tests/cleaning_eval/messy_project_testing_dataset_120_rows.xlsx`

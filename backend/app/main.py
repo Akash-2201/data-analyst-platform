@@ -69,6 +69,11 @@ def _to_json_safe(obj: Any) -> Any:
     """Convert pandas/numpy/NaN/Inf/Timestamp values to strict JSON-safe primitives."""
     if obj is None or obj is pd.NA or obj is pd.NaT:
         return None
+    t = type(obj)
+    if t is str or t is int or t is bool:
+        return obj
+    if t is float:
+        return None if (math.isnan(obj) or math.isinf(obj)) else obj
     if isinstance(obj, bool):
         return obj
     if isinstance(obj, np.bool_):
@@ -485,12 +490,13 @@ def apply_cleaning_pipeline(
     try:
         df = _parse_dataframe(dataset.filename, raw_bytes)
         cleaned_df, log = apply_pipeline(df, steps)
+        cell_log = cleaned_df.attrs.pop("cleaning_log", [])
+        cleaned_df.attrs.pop("date_preview_stats", None)
 
         cleaned_profile = _to_json_safe(profile_dataframe(cleaned_df))
         csv_bytes = cleaned_df.to_csv(index=False).encode("utf-8")
         cleaned_path = storage.save(f"{dataset_id}_cleaned.csv", csv_bytes)
 
-        cell_log = cleaned_df.attrs.get("cleaning_log", [])
         log_csv_bytes = cleaning_log_to_csv_bytes(cell_log)
         storage.save(f"{dataset_id}_cleaning_log.csv", log_csv_bytes)
 
@@ -584,7 +590,8 @@ def preview_cleaning_pipeline(
         ]
         cleaned_df, log = apply_pipeline(df, step_dicts)
         cleaned_row_count = len(cleaned_df)
-        date_stats_map: dict[str, Any] = cleaned_df.attrs.get("date_preview_stats") or {}
+        cleaned_df.attrs.pop("cleaning_log", None)
+        date_stats_map: dict[str, Any] = cleaned_df.attrs.pop("date_preview_stats", None) or {}
         for dcol in date_stats_map:
             affected_columns.add(dcol)
             date_action_cols.add(dcol)

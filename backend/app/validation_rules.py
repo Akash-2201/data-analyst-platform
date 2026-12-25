@@ -276,101 +276,84 @@ def apply_universal_rules(value: Any) -> tuple[Any, list[str]]:
 # §2  NAME validation
 # ---------------------------------------------------------------------------
 
+_VR_MULTI_SPACE_RE = re.compile(r"\s{2,}")
+_VR_ONLY_SYM_RE = re.compile(r"[^a-zA-Z\s]+")
+_VR_HAS_DIGIT_RE = re.compile(r"\d")
+_VR_REPEAT_CHAR_RE = re.compile(r"(.)\1{4,}")
+_VR_BAD_NAME_CHARS_RE = re.compile(r"[^a-zA-Z\s.'\-]")
+_VR_HAS_WS_RE = re.compile(r"\s")
+_VR_MULTI_AT_RE = re.compile(r"@+")
+_VR_MULTI_DOT_RE = re.compile(r"\.{2,}")
+_VR_TLD_RE = re.compile(r".*\.[a-zA-Z]{2,}$")
+_VR_NONDIGIT_RE = re.compile(r"\D")
+_VR_ALPHA_RE = re.compile(r"[a-zA-Z]")
+_VR_PLAIN_NUM_RE = re.compile(r"-?\d+(\.\d+)?")
+
+
 def validate_name(series: pd.Series, col_name: str, config: dict | None = None) -> list[ValidationIssue]:
     config = config or {}
     min_len = config.get("min_length", 2)
     max_len = config.get("max_length", 100)
     issues: list[ValidationIssue] = []
+    memo: dict[Any, list[tuple[str, int, Any, str]]] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS or s.lower() in PLACEHOLDER_VALUES:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Empty or placeholder name",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-            continue
+        t = type(val)
+        try:
+            key = (t, val)
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            cached = None
 
-        cleaned = HIDDEN_CHAR_RE.sub("", s).strip()
-        cleaned = re.sub(r"\s{2,}", " ", cleaned)
+        if cached is None:
+            row_specs: list[tuple[str, int, Any, str]] = []
+            s = str(val).strip()
+            if not s or s.lower() in NULL_VARIANTS or s.lower() in PLACEHOLDER_VALUES:
+                row_specs.append(("Empty or placeholder name", 100, None, "error"))
+            else:
+                cleaned = HIDDEN_CHAR_RE.sub("", s).strip()
+                cleaned = _VR_MULTI_SPACE_RE.sub(" ", cleaned)
 
-        # Detect names consisting only of symbols
-        if re.fullmatch(r"[^a-zA-Z\s]+", cleaned):
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Name consists only of symbols",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-            continue
+                if _VR_ONLY_SYM_RE.fullmatch(cleaned):
+                    row_specs.append(("Name consists only of symbols", 100, None, "error"))
+                elif _VR_HAS_DIGIT_RE.search(cleaned):
+                    row_specs.append(("Name contains numbers", 95, _VR_HAS_DIGIT_RE.sub("", cleaned).strip(), "error"))
+                elif len(cleaned) < min_len:
+                    row_specs.append((f"Name too short ({len(cleaned)} chars, minimum {min_len})", 90, None, "warning"))
+                elif len(cleaned) > max_len:
+                    row_specs.append((f"Name too long ({len(cleaned)} chars, maximum {max_len})", 90, cleaned[:max_len], "warning"))
+                elif _VR_REPEAT_CHAR_RE.search(cleaned.lower()):
+                    row_specs.append(("Name has suspicious repeated characters", 85, None, "warning"))
+                else:
+                    if _VR_BAD_NAME_CHARS_RE.search(cleaned):
+                        stripped_special = _VR_BAD_NAME_CHARS_RE.sub("", cleaned)
+                        stripped_special = _VR_MULTI_SPACE_RE.sub(" ", stripped_special).strip()
+                        sugg_name = (
+                            stripped_special.title()
+                            if (stripped_special.islower() or (stripped_special.isupper() and len(stripped_special) > 1))
+                            else stripped_special
+                        )
+                        row_specs.append(("Name contains invalid special characters", 95, sugg_name or None, "warning"))
+                    else:
+                        if (cleaned.islower() or cleaned.isupper()) and len(cleaned) > 1:
+                            row_specs.append(("Name capitalization non-standard", 100, cleaned.title(), "info"))
+                        if str(val) != cleaned and not row_specs:
+                            sugg_trimmed = cleaned.title() if ((cleaned.islower() or cleaned.isupper()) and len(cleaned) > 1) else cleaned
+                            row_specs.append(("Extra spaces in name", 100, sugg_trimmed, "info"))
+            cached = row_specs
+            if key is not None:
+                memo[key] = cached
 
-        # No numbers normally
-        if re.search(r"\d", cleaned):
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Name contains numbers",
-                confidence=95, suggested_value=re.sub(r"\d+", "", cleaned).strip(), severity="error",
-            ))
-            continue
-
-        # Length check
-        if len(cleaned) < min_len:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Name too short ({len(cleaned)} chars, minimum {min_len})",
-                confidence=90, suggested_value=None, severity="warning",
-            ))
-            continue
-
-        if len(cleaned) > max_len:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Name too long ({len(cleaned)} chars, maximum {max_len})",
-                confidence=90, suggested_value=cleaned[:max_len], severity="warning",
-            ))
-            continue
-
-        # Detect suspicious repeated characters (e.g. "aaaaaaa")
-        if re.search(r"(.)\1{4,}", cleaned.lower()):
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Name has suspicious repeated characters",
-                confidence=85, suggested_value=None, severity="warning",
-            ))
-            continue
-
-        # No invalid special characters (allow only letters, spaces, apostrophe, hyphen, dot)
-        special_chars = re.findall(r"[^a-zA-Z\s.'\-]", cleaned)
-        if special_chars:
-            stripped_special = re.sub(r"[^a-zA-Z\s.'\-]", "", cleaned)
-            stripped_special = re.sub(r"\s{2,}", " ", stripped_special).strip()
-            sugg_name = stripped_special.title() if (stripped_special.islower() or (stripped_special.isupper() and len(stripped_special) > 1)) else stripped_special
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Name contains invalid special characters",
-                confidence=95, suggested_value=sugg_name or None, severity="warning",
-            ))
-            continue
-
-        # Standardize capitalization: change case ONLY if all-lower or all-upper.
-        # Mixed-case names (McDonald, O'Brien, De Silva, Mary-Jane) are untouched.
-        if (cleaned.islower() or cleaned.isupper()) and len(cleaned) > 1:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Name capitalization non-standard",
-                confidence=100, suggested_value=cleaned.title(), severity="info",
-            ))
-
-        # Trim / multi-space fixes (suggest even if other issues exist)
-        if str(val) != cleaned and not any(i.row_index == int(idx) for i in issues):
-            sugg_trimmed = cleaned.title() if ((cleaned.islower() or cleaned.isupper()) and len(cleaned) > 1) else cleaned
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Extra spaces in name",
-                confidence=100, suggested_value=sugg_trimmed, severity="info",
-            ))
+        if cached:
+            r_idx = int(idx)
+            for msg, conf, sugg, sev in cached:
+                issues.append(ValidationIssue(
+                    row_index=r_idx, raw_value=val,
+                    issue=msg, confidence=conf, suggested_value=sugg, severity=sev,
+                ))
 
     return issues
 
@@ -408,95 +391,93 @@ STRICT_EMAIL_RE = re.compile(
 
 def validate_email(series: pd.Series, col_name: str, config: dict | None = None) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
+    memo: dict[Any, tuple[str, int, Any, str] | None] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
+        t = type(val)
+        try:
+            key = (t, val)
+            has_cache = key in memo
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            has_cache = False
+            cached = None
 
-        suggested = s
-        issue_text = None
-        confidence = 0
-        severity = "error"
-
-        # No spaces (leading, trailing, or inner)
-        if re.search(r"\s", str(val)):
-            issue_text = f"Email contains whitespace"
-            suggested = re.sub(r"\s+", "", s).lower()
-            confidence = 100
-
-        # Exactly one @
-        elif "@" not in s:
-            issue_text = f"Email missing '@'"
-            confidence = 100
-
-        elif s.count("@") > 1:
-            issue_text = f"Email has {s.count('@')} '@' symbols, expected exactly 1"
-            suggested = re.sub(r"@+", "@", s)
-            confidence = 100
-
-        else:
-            local, domain = s.rsplit("@", 1)
-
-            # Local part cannot be empty
-            if not local:
-                issue_text = "Email has empty local part before '@'"
-                confidence = 100
-
-            # Domain cannot be empty
-            elif not domain:
-                issue_text = "Email has empty domain after '@'"
-                confidence = 100
-
-            # Cannot start/end with a dot in the local part
-            elif local.startswith(".") or local.endswith("."):
-                issue_text = "Email local part starts or ends with '.'"
-                suggested = local.strip(".") + "@" + domain
-                confidence = 98
-
-            # No consecutive dots
-            elif ".." in s:
-                issue_text = "Email contains consecutive dots"
-                suggested = re.sub(r"\.{2,}", ".", s)
-                confidence = 98
-
-            # Domain should contain valid structure
-            elif "." not in domain:
-                issue_text = f"Email domain '{domain}' has no '.' (missing extension)"
-                suggested = s + ".com"
-                confidence = 95
-
-            # Valid domain extension (TLD 2+ letters)
-            elif not re.match(r".*\.[a-zA-Z]{2,}$", domain):
-                issue_text = f"Email has invalid TLD (must be 2+ letters)"
-                confidence = 95
-
+        if not has_cache:
+            s = str(val).strip()
+            if not s or s.lower() in NULL_VARIANTS:
+                cached = None
             else:
-                # Check for common typos
-                domain_lower = domain.lower()
-                if domain_lower in EMAIL_TYPO_MAP:
-                    corrected_domain = EMAIL_TYPO_MAP[domain_lower]
-                    issue_text = f"Possible email domain typo"
-                    suggested = local + "@" + corrected_domain
-                    confidence = 98
-                    severity = "warning"
+                suggested = s
+                issue_text = None
+                confidence = 0
+                severity = "error"
 
-                # Full strict regex check
-                elif not STRICT_EMAIL_RE.match(s):
-                    issue_text = f"Email fails strict format validation"
-                    confidence = 90
+                if _VR_HAS_WS_RE.search(str(val)):
+                    issue_text = "Email contains whitespace"
+                    suggested = _VR_HAS_WS_RE.sub("", s).lower()
+                    confidence = 100
+                elif "@" not in s:
+                    issue_text = "Email missing '@'"
+                    confidence = 100
+                elif s.count("@") > 1:
+                    issue_text = f"Email has {s.count('@')} '@' symbols, expected exactly 1"
+                    suggested = _VR_MULTI_AT_RE.sub("@", s)
+                    confidence = 100
+                else:
+                    local, domain = s.rsplit("@", 1)
+                    if not local:
+                        issue_text = "Email has empty local part before '@'"
+                        confidence = 100
+                    elif not domain:
+                        issue_text = "Email has empty domain after '@'"
+                        confidence = 100
+                    elif local.startswith(".") or local.endswith("."):
+                        issue_text = "Email local part starts or ends with '.'"
+                        suggested = local.strip(".") + "@" + domain
+                        confidence = 98
+                    elif ".." in s:
+                        issue_text = "Email contains consecutive dots"
+                        suggested = _VR_MULTI_DOT_RE.sub(".", s)
+                        confidence = 98
+                    elif "." not in domain:
+                        issue_text = f"Email domain '{domain}' has no '.' (missing extension)"
+                        suggested = s + ".com"
+                        confidence = 95
+                    elif not _VR_TLD_RE.match(domain):
+                        issue_text = "Email has invalid TLD (must be 2+ letters)"
+                        confidence = 95
+                    else:
+                        domain_lower = domain.lower()
+                        if domain_lower in EMAIL_TYPO_MAP:
+                            corrected_domain = EMAIL_TYPO_MAP[domain_lower]
+                            issue_text = "Possible email domain typo"
+                            suggested = local + "@" + corrected_domain
+                            confidence = 98
+                            severity = "warning"
+                        elif not STRICT_EMAIL_RE.match(s):
+                            issue_text = "Email fails strict format validation"
+                            confidence = 90
 
-        if issue_text:
-            # Lowercase normalization
-            if suggested and suggested != s:
-                suggested = suggested.lower()
+                if issue_text:
+                    if suggested and suggested != s:
+                        suggested = suggested.lower()
+                    cached = (issue_text, confidence, suggested if suggested != s else None, severity)
+                else:
+                    cached = None
+            if key is not None:
+                memo[key] = cached
+
+        if cached is not None:
+            issue_text, confidence, suggested_val, severity = cached
             issues.append(ValidationIssue(
                 row_index=int(idx), raw_value=val,
                 issue=issue_text,
                 confidence=confidence,
-                suggested_value=suggested if suggested != s else None,
+                suggested_value=suggested_val,
                 severity=severity,
             ))
 
@@ -514,82 +495,68 @@ def validate_phone(series: pd.Series, col_name: str, config: dict | None = None)
     config = config or {}
     expected_digits = config.get("expected_digits", 10)
     issues: list[ValidationIssue] = []
+    memo: dict[Any, tuple[str, int, Any, str] | None] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        # Handle pandas float → int conversion (e.g. 9876543210.0)
-        if s.endswith(".0"):
-            s = s[:-2]
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
+        t = type(val)
+        try:
+            key = (t, val)
+            has_cache = key in memo
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            has_cache = False
+            cached = None
 
-        # Strip country-code prefix: +91, 0091, +1, etc.
-        cleaned = s
-        if cleaned.startswith("+"):
-            cleaned = cleaned[1:]
-        if cleaned.startswith("00"):
-            cleaned = cleaned[2:]
-        # Remove 91 prefix if remaining yields 12 digits
-        digits_all = re.sub(r"\D", "", cleaned)
-        if cleaned.startswith("91") and len(digits_all) == 12:
-            cleaned = cleaned[2:]
-        # Remove leading 0
-        digits_cleaned = re.sub(r"\D", "", cleaned)
-        if digits_cleaned.startswith("0") and len(digits_cleaned) == 11:
-            digits_cleaned = digits_cleaned[1:]
+        if not has_cache:
+            s = str(val).strip()
+            if s.endswith(".0"):
+                s = s[:-2]
+            if not s or s.lower() in NULL_VARIANTS:
+                cached = None
+            else:
+                cleaned = s
+                if cleaned.startswith("+"):
+                    cleaned = cleaned[1:]
+                if cleaned.startswith("00"):
+                    cleaned = cleaned[2:]
+                digits_all = _VR_NONDIGIT_RE.sub("", cleaned)
+                if cleaned.startswith("91") and len(digits_all) == 12:
+                    cleaned = cleaned[2:]
+                digits_cleaned = _VR_NONDIGIT_RE.sub("", cleaned)
+                if digits_cleaned.startswith("0") and len(digits_cleaned) == 11:
+                    digits_cleaned = digits_cleaned[1:]
 
-        digits = digits_cleaned
-        has_letters = bool(re.search(r"[a-zA-Z]", s))
+                digits = digits_cleaned
+                has_letters = bool(_VR_ALPHA_RE.search(s))
 
-        if has_letters:
+                if has_letters:
+                    cached = ("Phone contains alphabetic characters", 100, None, "error")
+                elif len(digits) == 0:
+                    cached = ("Phone contains no digits", 100, None, "error")
+                elif len(digits) < expected_digits:
+                    cached = (f"Phone too short ({len(digits)} digits, expected {expected_digits})", 100, None, "error")
+                elif len(digits) > expected_digits:
+                    cached = (f"Phone too long ({len(digits)} digits, expected {expected_digits})", 95, digits[-expected_digits:], "error")
+                elif digits[0] not in INDIAN_MOBILE_STARTS:
+                    cached = ("Phone doesn't start with valid Indian mobile digit (6-9)", 85, digits, "warning")
+                elif len(set(digits)) <= 2:
+                    cached = ("Phone has suspicious repeated digits", 80, digits, "warning")
+                elif digits != str(val).strip():
+                    cached = ("Phone needs normalization", 100, digits, "info")
+                else:
+                    cached = None
+            if key is not None:
+                memo[key] = cached
+
+        if cached is not None:
+            msg, conf, sugg, sev = cached
             issues.append(ValidationIssue(
                 row_index=int(idx), raw_value=val,
-                issue="Phone contains alphabetic characters",
-                confidence=100, suggested_value=None, severity="error",
+                issue=msg, confidence=conf, suggested_value=sugg, severity=sev,
             ))
-        elif len(digits) == 0:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Phone contains no digits",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-        elif len(digits) < expected_digits:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Phone too short ({len(digits)} digits, expected {expected_digits})",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-        elif len(digits) > expected_digits:
-            suggested = digits[-expected_digits:]
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Phone too long ({len(digits)} digits, expected {expected_digits})",
-                confidence=95, suggested_value=suggested, severity="error",
-            ))
-        else:
-            # Valid digit count — check Indian mobile range
-            if digits[0] not in INDIAN_MOBILE_STARTS:
-                issues.append(ValidationIssue(
-                    row_index=int(idx), raw_value=val,
-                    issue=f"Phone doesn't start with valid Indian mobile digit (6-9)",
-                    confidence=85, suggested_value=digits, severity="warning",
-                ))
-            # Check for suspicious repeated digits (e.g. 9999999999)
-            elif len(set(digits)) <= 2:
-                issues.append(ValidationIssue(
-                    row_index=int(idx), raw_value=val,
-                    issue="Phone has suspicious repeated digits",
-                    confidence=80, suggested_value=digits, severity="warning",
-                ))
-            # Normalize format
-            elif digits != str(val).strip():
-                issues.append(ValidationIssue(
-                    row_index=int(idx), raw_value=val,
-                    issue="Phone needs normalization",
-                    confidence=100, suggested_value=digits, severity="info",
-                ))
 
     return issues
 
@@ -602,52 +569,52 @@ def validate_age(series: pd.Series, col_name: str, config: dict | None = None) -
     config = config or {}
     max_age = config.get("max_age", DOMAIN_RULES["age"]["max"])
     issues: list[ValidationIssue] = []
+    memo: dict[Any, list[tuple[str, int, Any, str]]] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
+        t = type(val)
+        try:
+            key = (t, val)
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            cached = None
 
-        # Try to parse as number (including English number words e.g. 'Twenty')
-        word_num = words_to_number(s)
-        if word_num is not None:
-            num = float(word_num)
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Number word in age ('{s}' -> {word_num})",
-                confidence=95, suggested_value=int(word_num), severity="info",
-            ))
-        else:
-            try:
-                num = float(s)
-            except (ValueError, TypeError):
+        if cached is None:
+            row_specs: list[tuple[str, int, Any, str]] = []
+            s = str(val).strip()
+            if s and s.lower() not in NULL_VARIANTS:
+                word_num = words_to_number(s)
+                num: float | None = None
+                if word_num is not None:
+                    num = float(word_num)
+                    row_specs.append((f"Number word in age ('{s}' -> {word_num})", 95, int(word_num), "info"))
+                else:
+                    try:
+                        num = float(s)
+                    except (ValueError, TypeError):
+                        row_specs.append(("Wrong datatype for age (non-numeric)", 100, None, "error"))
+                        num = None
+                if num is not None:
+                    if num < 0:
+                        row_specs.append(("Negative age", 100, None, "error"))
+                    elif num > max_age:
+                        row_specs.append((f"Extreme age value ({num} exceeds maximum {max_age})", 99, None, "error"))
+                    elif num != int(num):
+                        row_specs.append((f"Decimal age ({num})", 85, int(num), "warning"))
+            cached = row_specs
+            if key is not None:
+                memo[key] = cached
+
+        if cached:
+            r_idx = int(idx)
+            for msg, conf, sugg, sev in cached:
                 issues.append(ValidationIssue(
-                    row_index=int(idx), raw_value=val,
-                    issue="Wrong datatype for age (non-numeric)",
-                    confidence=100, suggested_value=None, severity="error",
+                    row_index=r_idx, raw_value=val,
+                    issue=msg, confidence=conf, suggested_value=sugg, severity=sev,
                 ))
-                continue
-
-        if num < 0:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Negative age",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-        elif num > max_age:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Extreme age value ({num} exceeds maximum {max_age})",
-                confidence=99, suggested_value=None, severity="error",
-            ))
-        elif num != int(num):
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Decimal age ({num})",
-                confidence=85, suggested_value=int(num), severity="warning",
-            ))
 
     return issues
 
@@ -855,26 +822,41 @@ GENDER_MAP: dict[str, str] = {
 
 def validate_gender(series: pd.Series, col_name: str, config: dict | None = None) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
+    memo: dict[Any, tuple[str, int, Any, str] | None] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
+        t = type(val)
+        try:
+            key = (t, val)
+            has_cache = key in memo
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            has_cache = False
+            cached = None
 
-        normalized = GENDER_MAP.get(s.lower())
-        if normalized is None:
+        if not has_cache:
+            s = str(val).strip()
+            if not s or s.lower() in NULL_VARIANTS:
+                cached = None
+            else:
+                normalized = GENDER_MAP.get(s.lower())
+                if normalized is None:
+                    cached = ("Unrecognized gender value", 85, None, "warning")
+                elif s != normalized:
+                    cached = ("Gender value should be standardized", 100, normalized, "info")
+                else:
+                    cached = None
+            if key is not None:
+                memo[key] = cached
+
+        if cached is not None:
+            msg, conf, sugg, sev = cached
             issues.append(ValidationIssue(
                 row_index=int(idx), raw_value=val,
-                issue="Unrecognized gender value",
-                confidence=85, suggested_value=None, severity="warning",
-            ))
-        elif s != normalized:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Gender value should be standardized",
-                confidence=100, suggested_value=normalized, severity="info",
+                issue=msg, confidence=conf, suggested_value=sugg, severity=sev,
             ))
 
     return issues
@@ -1096,44 +1078,51 @@ def validate_decimal(series: pd.Series, col_name: str, config: dict | None = Non
     max_val = config.get("max_value", None)
     precision = config.get("precision", None)  # decimal places
     issues: list[ValidationIssue] = []
+    memo: dict[Any, tuple[str, int, Any, str] | None] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
-
+        t = type(val)
         try:
-            num = float(s)
-        except (ValueError, TypeError):
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Non-numeric value in decimal column",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-            continue
+            key = (t, val)
+            has_cache = key in memo
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            has_cache = False
+            cached = None
 
-        if min_val is not None and num < min_val:
+        if not has_cache:
+            s = str(val).strip()
+            if not s or s.lower() in NULL_VARIANTS:
+                cached = None
+            else:
+                try:
+                    num = float(s)
+                    if min_val is not None and num < min_val:
+                        cached = (f"Value {num} below minimum {min_val}", 95, None, "error")
+                    elif max_val is not None and num > max_val:
+                        cached = (f"Value {num} above maximum {max_val}", 95, None, "error")
+                    elif precision is not None:
+                        rounded = round(num, precision)
+                        if num != rounded:
+                            cached = (f"Precision exceeds {precision} decimal places", 99, rounded, "info")
+                        else:
+                            cached = None
+                    else:
+                        cached = None
+                except (ValueError, TypeError):
+                    cached = ("Non-numeric value in decimal column", 100, None, "error")
+            if key is not None:
+                memo[key] = cached
+
+        if cached is not None:
+            msg, conf, sugg, sev = cached
             issues.append(ValidationIssue(
                 row_index=int(idx), raw_value=val,
-                issue=f"Value {num} below minimum {min_val}",
-                confidence=95, suggested_value=None, severity="error",
+                issue=msg, confidence=conf, suggested_value=sugg, severity=sev,
             ))
-        elif max_val is not None and num > max_val:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Value {num} above maximum {max_val}",
-                confidence=95, suggested_value=None, severity="error",
-            ))
-        elif precision is not None:
-            rounded = round(num, precision)
-            if num != rounded:
-                issues.append(ValidationIssue(
-                    row_index=int(idx), raw_value=val,
-                    issue=f"Precision exceeds {precision} decimal places",
-                    confidence=99, suggested_value=rounded, severity="info",
-                ))
 
     return issues
 
@@ -1199,49 +1188,54 @@ def _parse_currency_value(s: str) -> float | None:
 def validate_currency(series: pd.Series, col_name: str, config: dict | None = None) -> list[ValidationIssue]:
     config = config or {}
     allow_negative = config.get("allow_negative", False)
+    sentinels = DOMAIN_RULES["amount"]["sentinels"]
     issues: list[ValidationIssue] = []
+    memo: dict[Any, list[tuple[str, int, Any, str, bool]]] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
+        t = type(val)
+        try:
+            key = (t, val)
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            cached = None
 
-        num = _parse_currency_value(s)
-        if num is None:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Cannot parse currency value",
-                confidence=90, suggested_value=None, severity="error",
-            ))
-            continue
+        if cached is None:
+            row_specs: list[tuple[str, int, Any, str, bool]] = []
+            s = str(val).strip()
+            if s and s.lower() not in NULL_VARIANTS:
+                num = _parse_currency_value(s)
+                if num is None:
+                    row_specs.append(("Cannot parse currency value", 90, None, "error", False))
+                else:
+                    if not allow_negative and num < 0:
+                        row_specs.append((f"Negative currency value ({num})", 95, None, "error", False))
+                    elif num in sentinels:
+                        row_specs.append((f"Suspect sentinel currency value ({num})", 90, None, "warning", True))
 
-        if not allow_negative and num < 0:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Negative currency value ({num})",
-                confidence=95, suggested_value=None, severity="error",
-            ))
-        elif num in DOMAIN_RULES["amount"]["sentinels"]:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Suspect sentinel currency value ({num})",
-                confidence=90, suggested_value=val, severity="warning",
-            ))
+                    if isinstance(val, str):
+                        try:
+                            norm = int(num) if num == int(num) else num
+                            if str(norm) != s and not _VR_PLAIN_NUM_RE.fullmatch(s):
+                                row_specs.append(("Currency value needs normalization", 99, norm, "info", False))
+                        except (OverflowError, ValueError):
+                            pass
+            cached = row_specs
+            if key is not None:
+                memo[key] = cached
 
-        # Suggest normalized form only for formatted strings (not plain numbers)
-        if isinstance(val, str):
-            try:
-                norm = int(num) if num == int(num) else num
-                if str(norm) != s and not re.fullmatch(r"-?\d+(\.\d+)?", s):
-                    issues.append(ValidationIssue(
-                        row_index=int(idx), raw_value=val,
-                        issue="Currency value needs normalization",
-                        confidence=99, suggested_value=norm, severity="info",
-                    ))
-            except (OverflowError, ValueError):
-                pass
+        if cached:
+            r_idx = int(idx)
+            for msg, conf, sugg, sev, use_raw in cached:
+                issues.append(ValidationIssue(
+                    row_index=r_idx, raw_value=val,
+                    issue=msg, confidence=conf,
+                    suggested_value=val if use_raw else sugg,
+                    severity=sev,
+                ))
 
     return issues
 
@@ -1259,40 +1253,44 @@ SALARY_UNIT_RE = re.compile(
 def validate_salary(series: pd.Series, col_name: str, config: dict | None = None) -> list[ValidationIssue]:
     config = config or {}
     issues: list[ValidationIssue] = []
+    memo: dict[Any, list[tuple[str, int, Any, str]]] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
+        t = type(val)
+        try:
+            key = (t, val)
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            cached = None
 
-        # Detect mixed units
-        unit_match = SALARY_UNIT_RE.search(s)
+        if cached is None:
+            row_specs: list[tuple[str, int, Any, str]] = []
+            s = str(val).strip()
+            if s and s.lower() not in NULL_VARIANTS:
+                unit_match = SALARY_UNIT_RE.search(s)
+                num = _parse_currency_value(s)
+                if num is None:
+                    row_specs.append(("Cannot parse salary value", 90, None, "error"))
+                else:
+                    if num < 0:
+                        row_specs.append(("Negative salary", 100, None, "error"))
+                    if unit_match:
+                        unit_text = (unit_match.group(1) or unit_match.group(2) or "").strip()
+                        row_specs.append((f"Salary contains unit indicator '{unit_text}' — units may be mixed", 85, None, "warning"))
+            cached = row_specs
+            if key is not None:
+                memo[key] = cached
 
-        num = _parse_currency_value(s)
-        if num is None:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Cannot parse salary value",
-                confidence=90, suggested_value=None, severity="error",
-            ))
-            continue
-
-        if num < 0:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Negative salary",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-
-        if unit_match:
-            unit_text = (unit_match.group(1) or unit_match.group(2) or "").strip()
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Salary contains unit indicator '{unit_text}' — units may be mixed",
-                confidence=85, suggested_value=None, severity="warning",
-            ))
+        if cached:
+            r_idx = int(idx)
+            for msg, conf, sugg, sev in cached:
+                issues.append(ValidationIssue(
+                    row_index=r_idx, raw_value=val,
+                    issue=msg, confidence=conf, suggested_value=sugg, severity=sev,
+                ))
 
     return issues
 
@@ -1304,44 +1302,47 @@ def validate_salary(series: pd.Series, col_name: str, config: dict | None = None
 def validate_percentage(series: pd.Series, col_name: str, config: dict | None = None) -> list[ValidationIssue]:
     config = config or {}
     issues: list[ValidationIssue] = []
+    memo: dict[Any, tuple[str, int, Any, str] | None] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
-
-        # Strip % symbol
-        cleaned = s.rstrip("%").strip()
+        t = type(val)
         try:
-            num = float(cleaned)
-        except (ValueError, TypeError):
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Non-numeric percentage",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-            continue
+            key = (t, val)
+            has_cache = key in memo
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            has_cache = False
+            cached = None
 
-        if num < 0 or num > 100:
+        if not has_cache:
+            s = str(val).strip()
+            if not s or s.lower() in NULL_VARIANTS:
+                cached = None
+            else:
+                cleaned = s.rstrip("%").strip()
+                try:
+                    num = float(cleaned)
+                    if num < 0 or num > 100:
+                        cached = (f"Percentage {num} outside 0–100 range", 100, None, "error")
+                    elif "%" in s:
+                        cached = ("Percentage format needs normalization (remove %)", 99, num, "info")
+                    elif 0 < num < 1:
+                        cached = (f"Value {num} could represent {num * 100}% in decimal form — verify", 70, None, "warning")
+                    else:
+                        cached = None
+                except (ValueError, TypeError):
+                    cached = ("Non-numeric percentage", 100, None, "error")
+            if key is not None:
+                memo[key] = cached
+
+        if cached is not None:
+            msg, conf, sugg, sev = cached
             issues.append(ValidationIssue(
                 row_index=int(idx), raw_value=val,
-                issue=f"Percentage {num} outside 0–100 range",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-        elif "%" in s:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Percentage format needs normalization (remove %)",
-                confidence=99, suggested_value=num, severity="info",
-            ))
-        elif 0 < num < 1:
-            # Could mean 85% expressed as 0.85 — flag but don't auto-convert
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Value {num} could represent {num * 100}% in decimal form — verify",
-                confidence=70, suggested_value=None, severity="warning",
+                issue=msg, confidence=conf, suggested_value=sugg, severity=sev,
             ))
 
     return issues
@@ -1482,29 +1483,42 @@ def validate_rating(series: pd.Series, col_name: str, config: dict | None = None
     min_rating = config.get("min_rating", 1)
     max_rating = config.get("max_rating", 5)
     issues: list[ValidationIssue] = []
+    memo: dict[Any, tuple[str, int, Any, str] | None] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
-
+        t = type(val)
         try:
-            num = float(s)
-        except (ValueError, TypeError):
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Non-numeric rating",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-            continue
+            key = (t, val)
+            has_cache = key in memo
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            has_cache = False
+            cached = None
 
-        if num < min_rating or num > max_rating:
+        if not has_cache:
+            s = str(val).strip()
+            if not s or s.lower() in NULL_VARIANTS:
+                cached = None
+            else:
+                try:
+                    num = float(s)
+                    if num < min_rating or num > max_rating:
+                        cached = (f"Rating {num} outside allowed range {min_rating}–{max_rating}", 100, None, "error")
+                    else:
+                        cached = None
+                except (ValueError, TypeError):
+                    cached = ("Non-numeric rating", 100, None, "error")
+            if key is not None:
+                memo[key] = cached
+
+        if cached is not None:
+            msg, conf, sugg, sev = cached
             issues.append(ValidationIssue(
                 row_index=int(idx), raw_value=val,
-                issue=f"Rating {num} outside allowed range {min_rating}–{max_rating}",
-                confidence=100, suggested_value=None, severity="error",
+                issue=msg, confidence=conf, suggested_value=sugg, severity=sev,
             ))
 
     return issues
@@ -1517,31 +1531,48 @@ def validate_rating(series: pd.Series, col_name: str, config: dict | None = None
 def validate_zipcode(series: pd.Series, col_name: str, config: dict | None = None) -> list[ValidationIssue]:
     config = config or {}
     country = config.get("country", "india")
+    is_india = country.lower() == "india"
     issues: list[ValidationIssue] = []
+    memo: dict[Any, tuple[str, int, Any, str] | None] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if s.endswith(".0"):
-            s = s[:-2]
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
+        t = type(val)
+        try:
+            key = (t, val)
+            has_cache = key in memo
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            has_cache = False
+            cached = None
 
-        if country.lower() == "india":
-            digits = re.sub(r"\D", "", s)
-            if len(digits) != 6:
-                issues.append(ValidationIssue(
-                    row_index=int(idx), raw_value=val,
-                    issue=f"Indian PIN code must be 6 digits (got {len(digits)})",
-                    confidence=100, suggested_value=None, severity="error",
-                ))
-            elif not digits[0].isdigit() or digits[0] == "0":
-                issues.append(ValidationIssue(
-                    row_index=int(idx), raw_value=val,
-                    issue="Indian PIN code cannot start with 0",
-                    confidence=90, suggested_value=None, severity="warning",
-                ))
+        if not has_cache:
+            s = str(val).strip()
+            if s.endswith(".0"):
+                s = s[:-2]
+            if not s or s.lower() in NULL_VARIANTS:
+                cached = None
+            elif is_india:
+                digits = _VR_NONDIGIT_RE.sub("", s)
+                if len(digits) != 6:
+                    cached = (f"Indian PIN code must be 6 digits (got {len(digits)})", 100, None, "error")
+                elif not digits[0].isdigit() or digits[0] == "0":
+                    cached = ("Indian PIN code cannot start with 0", 90, None, "warning")
+                else:
+                    cached = None
+            else:
+                cached = None
+            if key is not None:
+                memo[key] = cached
+
+        if cached is not None:
+            msg, conf, sugg, sev = cached
+            issues.append(ValidationIssue(
+                row_index=int(idx), raw_value=val,
+                issue=msg, confidence=conf, suggested_value=sugg, severity=sev,
+            ))
 
     return issues
 
@@ -2100,57 +2131,56 @@ def validate_quantity(series: pd.Series, col_name: str, config: dict | None = No
     config = config or {}
     allow_fractional = config.get("allow_fractional", False)
     issues: list[ValidationIssue] = []
+    memo: dict[Any, list[tuple[str, int, Any, str, bool]]] = {}
 
-    for idx, val in series.items():
+    for idx, val in zip(series.index.tolist(), series.tolist()):
         if val is None or (isinstance(val, float) and math.isnan(val)):
             continue
-        s = str(val).strip()
-        if not s or s.lower() in NULL_VARIANTS:
-            continue
+        t = type(val)
+        try:
+            key = (t, val)
+            cached = memo.get(key)
+        except TypeError:
+            key = None
+            cached = None
 
-        word_num = words_to_number(s)
-        if word_num is not None:
-            num = float(word_num)
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Number word in quantity ('{s}' -> {word_num})",
-                confidence=95, suggested_value=int(word_num), severity="info",
-            ))
-        else:
-            try:
-                num = float(s)
-            except (ValueError, TypeError):
+        if cached is None:
+            row_specs: list[tuple[str, int, Any, str, bool]] = []
+            s = str(val).strip()
+            if s and s.lower() not in NULL_VARIANTS:
+                word_num = words_to_number(s)
+                num: float | None = None
+                if word_num is not None:
+                    num = float(word_num)
+                    row_specs.append((f"Number word in quantity ('{s}' -> {word_num})", 95, int(word_num), "info", False))
+                else:
+                    try:
+                        num = float(s)
+                    except (ValueError, TypeError):
+                        row_specs.append(("Non-numeric quantity", 100, None, "error", False))
+                        num = None
+                if num is not None:
+                    if not math.isfinite(num):
+                        row_specs.append(("Non-finite quantity", 100, None, "error", False))
+                    elif num < 0:
+                        row_specs.append((f"Negative quantity ({num})", 100, None, "error", False))
+                    elif num == 0:
+                        row_specs.append(("Zero quantity (0)", 90, None, "warning", True))
+                    elif not allow_fractional and num != int(num):
+                        row_specs.append((f"Fractional quantity ({num})", 85, None, "warning", False))
+            cached = row_specs
+            if key is not None:
+                memo[key] = cached
+
+        if cached:
+            r_idx = int(idx)
+            for msg, conf, sugg, sev, use_raw in cached:
                 issues.append(ValidationIssue(
-                    row_index=int(idx), raw_value=val,
-                    issue="Non-numeric quantity",
-                    confidence=100, suggested_value=None, severity="error",
+                    row_index=r_idx, raw_value=val,
+                    issue=msg, confidence=conf,
+                    suggested_value=val if use_raw else sugg,
+                    severity=sev,
                 ))
-                continue
-
-        if not math.isfinite(num):
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Non-finite quantity",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-        elif num < 0:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Negative quantity ({num})",
-                confidence=100, suggested_value=None, severity="error",
-            ))
-        elif num == 0:
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue="Zero quantity (0)",
-                confidence=90, suggested_value=val, severity="warning",
-            ))
-        elif not allow_fractional and num != int(num):
-            issues.append(ValidationIssue(
-                row_index=int(idx), raw_value=val,
-                issue=f"Fractional quantity ({num})",
-                confidence=85, suggested_value=None, severity="warning",
-            ))
 
     return issues
 
