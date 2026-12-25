@@ -33,15 +33,19 @@ export async function uploadDataset(file) {
 
   const headers = await authHeaders();
 
-  const res = await fetch(`${API_BASE}/upload`, {
-    method: "POST",
-    headers,
-    body: formData,
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/upload`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+  } catch {
+    throw new Error("Could not reach the server during upload. Please check your connection and try again.");
+  }
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || `Upload failed (${res.status})`);
+    throw new Error(await _extractErrorMessage(res, `Upload failed (${res.status})`));
   }
 
   return res.json();
@@ -65,11 +69,15 @@ export async function getSuggestions(datasetId, page = 1, pageSize = 50) {
     page: String(page),
     page_size: String(pageSize),
   });
-  const res = await fetch(`${API_BASE}/datasets/${datasetId}/suggestions?${params}`, { headers });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/datasets/${datasetId}/suggestions?${params}`, { headers });
+  } catch {
+    throw new Error("Could not reach the server while analyzing suggestions. Please try again.");
+  }
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || `Failed to fetch suggestions (${res.status})`);
+    throw new Error(await _extractErrorMessage(res, `Failed to fetch suggestions (${res.status})`));
   }
 
   return res.json();
@@ -134,10 +142,15 @@ async function _extractErrorMessage(res, fallback) {
 
 export async function applyPipeline(datasetId) {
   const headers = await authHeaders();
-  const res = await fetch(`${API_BASE}/datasets/${datasetId}/apply`, {
-    method: "POST",
-    headers,
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/datasets/${datasetId}/apply`, {
+      method: "POST",
+      headers,
+    });
+  } catch {
+    throw new Error("Could not reach the server while applying cleaning steps. Please try again.");
+  }
 
   if (!res.ok) {
     throw new Error(await _extractErrorMessage(res, `Failed to apply pipeline (${res.status})`));
@@ -154,11 +167,16 @@ export async function previewPipeline(datasetId, steps, options = {}) {
   if (options.column !== undefined && options.column !== null) params.set("column", String(options.column));
   const qs = params.toString();
   const url = `${API_BASE}/datasets/${datasetId}/preview${qs ? `?${qs}` : ""}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(steps),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(steps),
+    });
+  } catch {
+    throw new Error("Could not reach the server while generating preview. Please try again.");
+  }
 
   if (!res.ok) {
     throw new Error(await _extractErrorMessage(res, `Failed to preview pipeline (${res.status})`));

@@ -9,7 +9,7 @@
 - [x] STEP 2: FASTER PROCESSING (vectorize slow loops, unique-value mapping where safe, preserve text phones/Int64/real blanks)
 - [x] STEP 3: LESS MEMORY (remove unnecessary DataFrame copies, cap DATASETS cache by memory, reload from storage on miss)
 - [x] STEP 4: SEND LESS DATA (paginate suggestions row lists, flagged values, preview changes at 50/page; Apply all & edits survive page changes)
-- [ ] STEP 5: LOADING INDICATOR (spinner, elapsed time, approximate estimate, "Taking longer than expected", button disable, readable error)
+- [x] STEP 5: LOADING INDICATOR (spinner, elapsed time, approximate estimate, "Taking longer than expected", button disable, readable error)
 - [ ] FINAL EVIDENCE (loadtest steps 3, 4, 6 + 80k, 90k, 100k up to 600s, before/after table, golden, pytest, build, screenshots, git diff --stat, App.css 0 changes)
 
 ## STEP 1 Findings (`messy_10k.csv`, Gemini mocked, cProfile)
@@ -48,6 +48,12 @@
 - Updated `loadtest/golden_capture.py` to join all pages for `/suggestions`, `/validation`, `/date-analysis`, and `/preview` before golden comparison.
 - Added `backend/tests/test_pagination_and_apply_all.py` and `loadtest/test_frontend_pagination.mjs`.
 - Verified: 7/7 golden comparisons PASS, 78 pytest passed (2 skipped), `npm run build` passed, frontend Puppeteer pagination/edit-persistence/Apply-All test PASSED.
+
+## STEP 5 Results
+- Added `frontend/src/LoadingIndicator.jsx` and `frontend/src/LoadingIndicator.css` (`App.css` untouched) with spinner, live elapsed time, approximate remaining-time estimate calibrated from `rows × cols` and measured 10k/50k timings, no fake percentages, and `"Taking longer than expected (approximate estimate exceeded)"` when estimate passes.
+- Wired `LoadingIndicator` for upload (`Dropzone`), suggestions, preview, and apply (`PreviewPanel`), disabled action buttons while running, and added friendly network/API error messages in `frontend/src/api.js`.
+- Added `loadtest/test_loading_indicator.mjs` verifying all 4 loading indicators, over-estimate state, disabled buttons, readable error banner, and capturing screenshots (`loadtest/runtime/screenshots/*.png`).
+- Verified: 7/7 golden comparisons PASS, 78 pytest passed (2 skipped), `npm run build` passed, `test_loading_indicator.mjs` PASSED.
 
 ## Golden Inputs
 1. `backend/tests/cleaning_eval/messy_project_testing_dataset_120_rows.xlsx`

@@ -20,6 +20,7 @@ import DataStreamBackground from "./DataStreamBackground";
 import ReactMarkdown from "react-markdown";
 import "./App.css";
 import "./Pagination.css";
+import LoadingIndicator, { estimateShapeFromFile } from "./LoadingIndicator";
 import {
   CHART_COLORS,
   CHART_GALLERY_TYPES,
@@ -231,7 +232,7 @@ function ChatBot({ datasetId, onPreviewChatAction, chartContext }) {
   );
 }
 
-function Dropzone({ onFile, disabled }) {
+function Dropzone({ onFile, disabled, uploadMeta = null }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
 
@@ -257,13 +258,16 @@ function Dropzone({ onFile, disabled }) {
       onDrop={handleDrop}
     >
       {disabled ? (
-        <div className="ledger-loader">
-          <div className="loader-label">Profiling dataset structure…</div>
-          <div className="ledger-loading-track">
-            <div className="ledger-loading-bar" />
-          </div>
-          <div className="loader-hint">Analyzing types, missing values & quality metrics</div>
-        </div>
+        <LoadingIndicator
+          active={true}
+          operation="upload"
+          title="Uploading & profiling dataset…"
+          hint="Analyzing types, missing values & quality metrics"
+          rows={uploadMeta?.rows}
+          cols={uploadMeta?.cols}
+          filename={uploadMeta?.filename || ""}
+          testId="upload-loading-indicator"
+        />
       ) : (
         <>
           <div className="label">Drop a CSV or Excel file, or click to browse</div>
@@ -576,7 +580,7 @@ function ChartBuilder({ datasetId, columns, onChartDataFetched }) {
 
 // ChartPanel & VisualizeWorkspace — moved to ChartComponents.jsx & VisualizeTab.jsx
 
-function PreviewPanel({ previewData, onConfirm, onCancel, loading, onPageColumnDiff }) {
+function PreviewPanel({ previewData, onConfirm, onCancel, loading, onPageColumnDiff, reportMeta = null }) {
   if (!previewData) return null;
 
   const { original_row_count, cleaned_row_count, column_diffs, step_log } = previewData;
@@ -779,6 +783,17 @@ function PreviewPanel({ previewData, onConfirm, onCancel, loading, onPageColumnD
           </div>
         )}
       </div>{/* end .preview-body */}
+
+      <LoadingIndicator
+        active={loading}
+        operation="apply"
+        title="Applying cleaning pipeline…"
+        hint="Cleaning cells, profiling result & writing outputs"
+        rows={reportMeta?.rows}
+        cols={reportMeta?.cols}
+        filename={reportMeta?.filename || ""}
+        testId="apply-loading-indicator"
+      />
 
       <div className="preview-actions">
         <button
@@ -2334,6 +2349,7 @@ export default function App() {
   // --- Dataset and report state ---
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [uploadMeta, setUploadMeta] = useState(null);
   const [error, setError] = useState(null);
 
   // Suggestions & cleaning pipeline state
@@ -2428,7 +2444,13 @@ export default function App() {
   }, [session, report, fetchPastDatasets]);
 
   const handleOpenPastDataset = async (ds) => {
+    if (loading) return;
     setLoading(true);
+    setUploadMeta({
+      rows: ds.row_count || 1000,
+      cols: ds.column_count || 10,
+      filename: ds.filename || "",
+    });
     setError(null);
     try {
       // Fetch the profile from the backend to populate the report
@@ -2471,6 +2493,8 @@ export default function App() {
     setSelectedStructuralIds(new Set());
 
     try {
+      const estShape = await estimateShapeFromFile(file);
+      setUploadMeta({ ...estShape, filename: file.name || "" });
       const data = await uploadDataset(file);
       setReport(data);
 
@@ -2478,9 +2502,10 @@ export default function App() {
         fetchSuggestions(data.dataset_id);
       }
     } catch (err) {
-      setError(err.message);
+      setError(err?.message || "Upload failed. Please check the file and try again.");
     } finally {
       setLoading(false);
+      setUploadMeta(null);
     }
   };
 
@@ -3193,7 +3218,7 @@ export default function App() {
 
       {!report && (
         <div className="landing-dropzone-container">
-          <Dropzone onFile={handleFile} disabled={loading} />
+          <Dropzone onFile={handleFile} disabled={loading} uploadMeta={uploadMeta} />
 
           {/* --- Past Datasets --- */}
           {pastDatasets.length > 0 && (
@@ -3293,7 +3318,16 @@ export default function App() {
             <div className="cleaning-section">
               <div className="ledger-header">Review & Standardize Values</div>
               {suggestionsLoading ? (
-                <div className="loading-note">Analyzing cleaning rules & category groupings…</div>
+                <LoadingIndicator
+                  active={true}
+                  operation="suggestions"
+                  title="Analyzing cleaning rules & category groupings…"
+                  hint="Scanning column semantics, date patterns & anomalies"
+                  rows={displayReport?.row_count}
+                  cols={displayReport?.column_count}
+                  filename={displayReport?.filename || ""}
+                  testId="suggestions-loading-indicator"
+                />
               ) : columnResults.length === 0 && suggestions.length === 0 ? (
                 <div className="clean-note">No automated cleaning issues detected. Your data looks good!</div>
               ) : (
@@ -3431,6 +3465,7 @@ export default function App() {
                       onClick={handlePreview}
                       disabled={
                         previewLoading ||
+                        cleaningLoading ||
                         (totalRemappedValues === 0 &&
                           selectedStructuralIds.size === 0 &&
                           totalCaseChanges === 0 &&
@@ -3444,6 +3479,17 @@ export default function App() {
                 </div>
               )}
 
+              <LoadingIndicator
+                active={previewLoading}
+                operation="preview"
+                title="Generating cleaning preview…"
+                hint="Simulating selected rules in memory without modifying saved data"
+                rows={displayReport?.row_count}
+                cols={displayReport?.column_count}
+                filename={displayReport?.filename || ""}
+                testId="preview-loading-indicator"
+              />
+
               {cleaningError && <div className="error-banner">{cleaningError}</div>}
 
               {previewData && !cleaningResult && (
@@ -3453,8 +3499,24 @@ export default function App() {
                   onCancel={() => { setPreviewData(null); setChatPendingSteps(null); }}
                   loading={cleaningLoading}
                   onPageColumnDiff={handlePageColumnDiff}
+                  reportMeta={{
+                    rows: displayReport?.row_count,
+                    cols: displayReport?.column_count,
+                    filename: displayReport?.filename || "",
+                  }}
                 />
               )}
+
+              <LoadingIndicator
+                active={cleaningLoading && !previewData}
+                operation="apply"
+                title="Applying cleaning pipeline…"
+                hint="Cleaning cells, profiling result & writing outputs"
+                rows={displayReport?.row_count}
+                cols={displayReport?.column_count}
+                filename={displayReport?.filename || ""}
+                testId="apply-loading-indicator"
+              />
             </div>
 
             {/* --- Cleaning results & Download section --- */}

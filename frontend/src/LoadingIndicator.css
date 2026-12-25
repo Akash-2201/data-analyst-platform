@@ -1,0 +1,73 @@
+.datalyst-loading-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  text-align: left;
+}
+
+.datalyst-spinner {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 3px solid #cbd5e1;
+  border-top-color: #2563eb;
+  animation: datalyst-spin 0.8s linear infinite;
+}
+
+@keyframes datalyst-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.datalyst-loading-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.datalyst-loading-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.datalyst-loading-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+
+.datalyst-elapsed {
+  font-weight: 600;
+}
+
+.datalyst-sep {
+  color: #94a3b8;
+}
+
+.datalyst-estimate {
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.datalyst-estimate.over {
+  color: #b45309;
+}
+
+.datalyst-loading-hint {
+  font-size: 12px;
+  color: #64748b;
+}
