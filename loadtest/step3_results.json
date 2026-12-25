@@ -6,79 +6,79 @@
       "rows": 1000,
       "file": "messy_1k.csv",
       "file_mb": 0.18,
-      "rss_before_mb": 124.13,
+      "rss_before_mb": 123.96,
       "steps": {
         "upload": {
           "step": "upload",
-          "duration_s": 1.627,
+          "duration_s": 2.161,
           "status": 200,
-          "peak_rss_mb": 143.46,
-          "process_hwm_mb": 143.94,
+          "peak_rss_mb": 144.25,
+          "process_hwm_mb": 144.25,
           "error": null,
-          "dataset_id": "5b79cdae-989b-49a9-a980-6b1feafff6b2"
+          "dataset_id": "14b9eac7-f5f0-4fca-a310-d5bc23e86fd8"
         },
         "profile": {
           "step": "profile",
-          "duration_s": 0.177,
+          "duration_s": 0.19,
           "status": 200,
-          "peak_rss_mb": 143.48,
-          "process_hwm_mb": 143.94,
+          "peak_rss_mb": 144.12,
+          "process_hwm_mb": 144.25,
           "error": null
         },
         "suggestions": {
           "step": "suggestions",
-          "duration_s": 0.58,
+          "duration_s": 0.526,
           "status": 200,
-          "peak_rss_mb": 146.22,
-          "process_hwm_mb": 148.01,
+          "peak_rss_mb": 147.31,
+          "process_hwm_mb": 147.31,
           "error": null,
-          "payload_kb": 279.3,
+          "payload_kb": 192.3,
           "steps_count": 59,
           "source": "ai"
         },
         "preview": {
           "step": "preview",
-          "duration_s": 1.373,
+          "duration_s": 0.504,
           "status": 200,
-          "peak_rss_mb": 168.8,
-          "process_hwm_mb": 169.36,
+          "peak_rss_mb": 149.33,
+          "process_hwm_mb": 149.33,
           "error": null,
-          "payload_kb": 120.5
+          "payload_kb": 24.9
         },
         "apply": {
           "step": "apply",
-          "duration_s": 2.645,
+          "duration_s": 0.934,
           "status": 200,
-          "peak_rss_mb": 181.1,
-          "process_hwm_mb": 183.39,
+          "peak_rss_mb": 152.8,
+          "process_hwm_mb": 153.08,
           "error": null,
           "cleaned_rows": 991,
-          "save_s": 0.183,
-          "apply_s": 2.462
+          "save_s": 0.278,
+          "apply_s": 0.655
         },
         "export_csv": {
           "step": "export_csv",
-          "duration_s": 0.175,
+          "duration_s": 0.19,
           "status": 200,
-          "peak_rss_mb": 181.22,
-          "process_hwm_mb": 183.39,
+          "peak_rss_mb": 151.68,
+          "process_hwm_mb": 153.08,
           "error": null,
           "export_mb": 0.43
         },
         "export_xlsx": {
           "step": "export_xlsx",
-          "duration_s": 1.643,
+          "duration_s": 1.402,
           "status": 200,
-          "peak_rss_mb": 205.0,
-          "process_hwm_mb": 205.0,
+          "peak_rss_mb": 177.9,
+          "process_hwm_mb": 177.9,
           "error": null,
           "export_mb": 0.25
         }
       },
       "stopped_reason": null,
       "server_traceback": null,
-      "peak_rss_mb": 205.0,
-      "rss_after_mb": 205.0
+      "peak_rss_mb": 177.9,
+      "rss_after_mb": 177.9
     },
     {
       "series": "csv",
@@ -86,79 +86,79 @@
       "rows": 10000,
       "file": "messy_10k.csv",
       "file_mb": 1.81,
-      "rss_before_mb": 205.0,
+      "rss_before_mb": 177.9,
       "steps": {
         "upload": {
           "step": "upload",
-          "duration_s": 0.776,
+          "duration_s": 0.676,
           "status": 200,
-          "peak_rss_mb": 212.13,
-          "process_hwm_mb": 219.23,
+          "peak_rss_mb": 184.67,
+          "process_hwm_mb": 192.29,
           "error": null,
-          "dataset_id": "4386b097-cc4d-4a24-95f0-0a23b9c53221"
+          "dataset_id": "43f3d5f9-4103-47bd-999c-47121a78ca1f"
         },
         "profile": {
           "step": "profile",
-          "duration_s": 0.397,
+          "duration_s": 0.317,
           "status": 200,
-          "peak_rss_mb": 205.32,
-          "process_hwm_mb": 219.23,
+          "peak_rss_mb": 178.55,
+          "process_hwm_mb": 192.29,
           "error": null
         },
         "suggestions": {
           "step": "suggestions",
-          "duration_s": 2.076,
+          "duration_s": 1.238,
           "status": 200,
-          "peak_rss_mb": 215.02,
-          "process_hwm_mb": 219.77,
+          "peak_rss_mb": 183.53,
+          "process_hwm_mb": 192.29,
           "error": null,
-          "payload_kb": 2360.7,
+          "payload_kb": 311.0,
           "steps_count": 59,
           "source": "ai"
         },
         "preview": {
           "step": "preview",
-          "duration_s": 9.63,
+          "duration_s": 1.264,
           "status": 200,
-          "peak_rss_mb": 421.35,
-          "process_hwm_mb": 421.86,
+          "peak_rss_mb": 188.68,
+          "process_hwm_mb": 192.29,
           "error": null,
-          "payload_kb": 1059.9
+          "payload_kb": 25.3
         },
         "apply": {
           "step": "apply",
-          "duration_s": 23.448,
+          "duration_s": 1.824,
           "status": 200,
-          "peak_rss_mb": 519.44,
-          "process_hwm_mb": 521.32,
+          "peak_rss_mb": 199.86,
+          "process_hwm_mb": 208.47,
           "error": null,
           "cleaned_rows": 9901,
-          "save_s": 0.263,
-          "apply_s": 23.184
+          "save_s": 0.203,
+          "apply_s": 1.621
         },
         "export_csv": {
           "step": "export_csv",
-          "duration_s": 0.326,
+          "duration_s": 0.255,
           "status": 200,
-          "peak_rss_mb": 493.03,
-          "process_hwm_mb": 521.32,
+          "peak_rss_mb": 184.6,
+          "process_hwm_mb": 208.47,
           "error": null,
           "export_mb": 4.33
         },
         "export_xlsx": {
           "step": "export_xlsx",
-          "duration_s": 10.912,
+          "duration_s": 9.522,
           "status": 200,
-          "peak_rss_mb": 695.42,
-          "process_hwm_mb": 695.42,
+          "peak_rss_mb": 396.05,
+          "process_hwm_mb": 396.05,
           "error": null,
           "export_mb": 2.43
         }
       },
       "stopped_reason": null,
       "server_traceback": null,
-      "peak_rss_mb": 695.42,
-      "rss_after_mb": 638.89
+      "peak_rss_mb": 396.05,
+      "rss_after_mb": 341.36
     },
     {
       "series": "csv",
@@ -166,58 +166,398 @@
       "rows": 50000,
       "file": "messy_50k.csv",
       "file_mb": 9.11,
-      "rss_before_mb": 638.89,
+      "rss_before_mb": 341.36,
       "steps": {
         "upload": {
           "step": "upload",
-          "duration_s": 4.31,
+          "duration_s": 3.69,
           "status": 200,
-          "peak_rss_mb": 678.21,
-          "process_hwm_mb": 695.42,
+          "peak_rss_mb": 379.6,
+          "process_hwm_mb": 396.05,
           "error": null,
-          "dataset_id": "ebcdb9d2-053f-4bf6-9a30-66f58e72f928"
+          "dataset_id": "bca6e532-5d31-464c-a849-ae2b796ec6e8"
         },
         "profile": {
           "step": "profile",
-          "duration_s": 1.273,
+          "duration_s": 1.069,
           "status": 200,
-          "peak_rss_mb": 653.89,
-          "process_hwm_mb": 695.42,
+          "peak_rss_mb": 368.47,
+          "process_hwm_mb": 396.05,
           "error": null
         },
         "suggestions": {
           "step": "suggestions",
-          "duration_s": 10.268,
+          "duration_s": 4.757,
           "status": 200,
-          "peak_rss_mb": 673.33,
-          "process_hwm_mb": 695.42,
+          "peak_rss_mb": 377.13,
+          "process_hwm_mb": 396.05,
           "error": null,
-          "payload_kb": 11550.3,
+          "payload_kb": 311.1,
           "steps_count": 59,
           "source": "ai"
         },
         "preview": {
           "step": "preview",
-          "duration_s": 50.648,
+          "duration_s": 4.478,
           "status": 200,
-          "peak_rss_mb": 1486.53,
-          "process_hwm_mb": 1488.85,
+          "peak_rss_mb": 324.42,
+          "process_hwm_mb": 396.05,
           "error": null,
-          "payload_kb": 5309.0
+          "payload_kb": 26.0
         },
         "apply": {
           "step": "apply",
-          "duration_s": 125.962,
-          "status": null,
-          "peak_rss_mb": 1979.67,
-          "process_hwm_mb": 1980.16,
-          "error": "TIMEOUT (> 125s)"
+          "duration_s": 6.897,
+          "status": 200,
+          "peak_rss_mb": 373.65,
+          "process_hwm_mb": 410.04,
+          "error": null,
+          "cleaned_rows": 49501,
+          "save_s": 0.244,
+          "apply_s": 6.652
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.404,
+          "status": 200,
+          "peak_rss_mb": 279.73,
+          "process_hwm_mb": 410.04,
+          "error": null,
+          "export_mb": 21.71
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 47.244,
+          "status": 200,
+          "peak_rss_mb": 1427.02,
+          "process_hwm_mb": 1427.02,
+          "error": null,
+          "export_mb": 12.26
         }
       },
-      "stopped_reason": "apply: TIMEOUT (> 125s)",
-      "server_traceback": "[harness] PID=30916 port=8011 db=C:\\Users\\j9698\\OneDrive\\Desktop\\data-analyst-platform\\data-analyst-platform\\loadtest\\runtime\\step3_8011.db storage=C:\\Users\\j9698\\OneDrive\\Desktop\\data-analyst-platform\\data-analyst-platform\\loadtest\\runtime\\step3_storage_8011 gemini_mock=ACTIVE",
-      "peak_rss_mb": 1980.16,
-      "rss_after_mb": 1782.11
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 1427.02,
+      "rss_after_mb": 1106.09
+    },
+    {
+      "series": "csv",
+      "label": "80k",
+      "rows": 80000,
+      "file": "messy_80k.csv",
+      "file_mb": 14.58,
+      "rss_before_mb": 1106.09,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 3.691,
+          "status": 200,
+          "peak_rss_mb": 1160.02,
+          "process_hwm_mb": 1427.02,
+          "error": null,
+          "dataset_id": "f6822ebc-15f2-4ced-a4ce-8b21f98b605e"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 1.852,
+          "status": 200,
+          "peak_rss_mb": 1141.24,
+          "process_hwm_mb": 1427.02,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 8.656,
+          "status": 200,
+          "peak_rss_mb": 1179.07,
+          "process_hwm_mb": 1427.02,
+          "error": null,
+          "payload_kb": 311.5,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 6.626,
+          "status": 200,
+          "peak_rss_mb": 455.58,
+          "process_hwm_mb": 1427.02,
+          "error": null,
+          "payload_kb": 26.1
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 10.421,
+          "status": 200,
+          "peak_rss_mb": 541.27,
+          "process_hwm_mb": 1427.02,
+          "error": null,
+          "cleaned_rows": 79201,
+          "save_s": 0.252,
+          "apply_s": 10.168
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.62,
+          "status": 200,
+          "peak_rss_mb": 423.62,
+          "process_hwm_mb": 1427.02,
+          "error": null,
+          "export_mb": 34.73
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 76.696,
+          "status": 200,
+          "peak_rss_mb": 2121.59,
+          "process_hwm_mb": 2121.59,
+          "error": null,
+          "export_mb": 19.64
+        }
+      },
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 2121.59,
+      "rss_after_mb": 1609.3
+    },
+    {
+      "series": "csv",
+      "label": "90k",
+      "rows": 90000,
+      "file": "messy_90k.csv",
+      "file_mb": 16.4,
+      "rss_before_mb": 1609.3,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 6.947,
+          "status": 200,
+          "peak_rss_mb": 1668.74,
+          "process_hwm_mb": 2121.59,
+          "error": null,
+          "dataset_id": "b24831af-341c-4830-8498-32aaeabee49d"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 1.692,
+          "status": 200,
+          "peak_rss_mb": 1665.85,
+          "process_hwm_mb": 2121.59,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 7.194,
+          "status": 200,
+          "peak_rss_mb": 1751.86,
+          "process_hwm_mb": 2121.59,
+          "error": null,
+          "payload_kb": 311.5,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 7.368,
+          "status": 200,
+          "peak_rss_mb": 1932.17,
+          "process_hwm_mb": 2121.59,
+          "error": null,
+          "payload_kb": 26.1
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 11.692,
+          "status": 200,
+          "peak_rss_mb": 2071.82,
+          "process_hwm_mb": 2121.59,
+          "error": null,
+          "cleaned_rows": 89101,
+          "save_s": 0.443,
+          "apply_s": 11.248
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.462,
+          "status": 200,
+          "peak_rss_mb": 1843.93,
+          "process_hwm_mb": 2121.59,
+          "error": null,
+          "export_mb": 39.07
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 109.814,
+          "status": 200,
+          "peak_rss_mb": 2556.86,
+          "process_hwm_mb": 2558.22,
+          "error": null,
+          "export_mb": 22.1
+        }
+      },
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 2558.22,
+      "rss_after_mb": 1811.62
+    },
+    {
+      "series": "csv",
+      "label": "100k",
+      "rows": 100000,
+      "file": "messy_100k.csv",
+      "file_mb": 18.23,
+      "rss_before_mb": 1811.62,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 7.941,
+          "status": 200,
+          "peak_rss_mb": 1879.19,
+          "process_hwm_mb": 2558.22,
+          "error": null,
+          "dataset_id": "680c4b77-1434-46b5-8dc7-17dfd62e3318"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 1.966,
+          "status": 200,
+          "peak_rss_mb": 1862.11,
+          "process_hwm_mb": 2558.22,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 7.912,
+          "status": 200,
+          "peak_rss_mb": 1957.38,
+          "process_hwm_mb": 2558.22,
+          "error": null,
+          "payload_kb": 311.7,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 8.673,
+          "status": 200,
+          "peak_rss_mb": 2125.05,
+          "process_hwm_mb": 2558.22,
+          "error": null,
+          "payload_kb": 26.1
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 13.101,
+          "status": 200,
+          "peak_rss_mb": 2257.88,
+          "process_hwm_mb": 2558.22,
+          "error": null,
+          "cleaned_rows": 99001,
+          "save_s": 0.33,
+          "apply_s": 12.771
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.695,
+          "status": 200,
+          "peak_rss_mb": 1993.61,
+          "process_hwm_mb": 2558.22,
+          "error": null,
+          "export_mb": 43.42
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 98.294,
+          "status": 200,
+          "peak_rss_mb": 2713.01,
+          "process_hwm_mb": 2713.01,
+          "error": null,
+          "export_mb": 24.56
+        }
+      },
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 2713.01,
+      "rss_after_mb": 2063.5
+    },
+    {
+      "series": "csv",
+      "label": "500k",
+      "rows": 500000,
+      "file": "messy_500k.csv",
+      "file_mb": 91.55,
+      "rss_before_mb": 2063.5,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 32.349,
+          "status": 200,
+          "peak_rss_mb": 2460.13,
+          "process_hwm_mb": 2713.01,
+          "error": null,
+          "dataset_id": "9f9d1d12-9019-4be8-a733-22ce0ea58b34"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 12.276,
+          "status": 200,
+          "peak_rss_mb": 2315.39,
+          "process_hwm_mb": 2713.01,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 47.419,
+          "status": 200,
+          "peak_rss_mb": 2325.98,
+          "process_hwm_mb": 2713.01,
+          "error": null,
+          "payload_kb": 311.3,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 44.759,
+          "status": 200,
+          "peak_rss_mb": 1620.09,
+          "process_hwm_mb": 2713.01,
+          "error": null,
+          "payload_kb": 26.4
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 63.065,
+          "status": 200,
+          "peak_rss_mb": 2311.26,
+          "process_hwm_mb": 2713.01,
+          "error": null,
+          "cleaned_rows": 495005,
+          "save_s": 0.566,
+          "apply_s": 62.498
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 1.317,
+          "status": 200,
+          "peak_rss_mb": 661.4,
+          "process_hwm_mb": 2713.01,
+          "error": null,
+          "export_mb": 217.49
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 610.051,
+          "status": null,
+          "peak_rss_mb": 8182.32,
+          "process_hwm_mb": 8212.25,
+          "error": "TIMEOUT (> 610s)"
+        }
+      },
+      "stopped_reason": "export_xlsx: TIMEOUT (> 610s)",
+      "server_traceback": "[harness] PID=26736 port=8011 db=C:\\Users\\j9698\\OneDrive\\Desktop\\data-analyst-platform\\data-analyst-platform\\loadtest\\runtime\\step3_8011.db storage=C:\\Users\\j9698\\OneDrive\\Desktop\\data-analyst-platform\\data-analyst-platform\\loadtest\\runtime\\step3_storage_8011 gemini_mock=ACTIVE",
+      "peak_rss_mb": 8212.25,
+      "rss_after_mb": 5488.92
     }
   ],
   "xlsx": [
@@ -227,79 +567,79 @@
       "rows": 1000,
       "file": "messy_1k.xlsx",
       "file_mb": 0.11,
-      "rss_before_mb": 123.88,
+      "rss_before_mb": 123.36,
       "steps": {
         "upload": {
           "step": "upload",
-          "duration_s": 2.166,
+          "duration_s": 3.594,
           "status": 200,
-          "peak_rss_mb": 151.1,
-          "process_hwm_mb": 151.1,
+          "peak_rss_mb": 150.44,
+          "process_hwm_mb": 150.44,
           "error": null,
-          "dataset_id": "7eaafe22-0ca9-45cc-a21d-da757e4d47aa"
+          "dataset_id": "93ac5d4e-0a1d-482b-8c45-ee37bb32fb84"
         },
         "profile": {
           "step": "profile",
-          "duration_s": 0.371,
+          "duration_s": 0.185,
           "status": 200,
-          "peak_rss_mb": 151.39,
-          "process_hwm_mb": 151.39,
+          "peak_rss_mb": 151.0,
+          "process_hwm_mb": 151.0,
           "error": null
         },
         "suggestions": {
           "step": "suggestions",
-          "duration_s": 0.889,
+          "duration_s": 0.622,
           "status": 200,
-          "peak_rss_mb": 155.43,
-          "process_hwm_mb": 155.43,
+          "peak_rss_mb": 154.13,
+          "process_hwm_mb": 154.13,
           "error": null,
-          "payload_kb": 275.7,
+          "payload_kb": 194.0,
           "steps_count": 59,
           "source": "ai"
         },
         "preview": {
           "step": "preview",
-          "duration_s": 1.613,
+          "duration_s": 0.54,
           "status": 200,
-          "peak_rss_mb": 177.35,
-          "process_hwm_mb": 177.57,
+          "peak_rss_mb": 155.87,
+          "process_hwm_mb": 155.87,
           "error": null,
-          "payload_kb": 120.5
+          "payload_kb": 25.0
         },
         "apply": {
           "step": "apply",
-          "duration_s": 3.439,
+          "duration_s": 0.929,
           "status": 200,
-          "peak_rss_mb": 188.2,
-          "process_hwm_mb": 191.44,
+          "peak_rss_mb": 158.47,
+          "process_hwm_mb": 160.02,
           "error": null,
           "cleaned_rows": 991,
-          "save_s": 0.38,
-          "apply_s": 3.058
+          "save_s": 0.154,
+          "apply_s": 0.774
         },
         "export_csv": {
           "step": "export_csv",
-          "duration_s": 0.598,
+          "duration_s": 0.161,
           "status": 200,
-          "peak_rss_mb": 187.73,
-          "process_hwm_mb": 191.44,
+          "peak_rss_mb": 158.36,
+          "process_hwm_mb": 160.02,
           "error": null,
           "export_mb": 0.43
         },
         "export_xlsx": {
           "step": "export_xlsx",
-          "duration_s": 1.355,
+          "duration_s": 1.167,
           "status": 200,
-          "peak_rss_mb": 206.09,
-          "process_hwm_mb": 206.09,
+          "peak_rss_mb": 178.14,
+          "process_hwm_mb": 178.14,
           "error": null,
           "export_mb": 0.25
         }
       },
       "stopped_reason": null,
       "server_traceback": null,
-      "peak_rss_mb": 206.09,
-      "rss_after_mb": 206.09
+      "peak_rss_mb": 178.14,
+      "rss_after_mb": 178.14
     },
     {
       "series": "xlsx",
@@ -307,79 +647,79 @@
       "rows": 10000,
       "file": "messy_10k.xlsx",
       "file_mb": 1.09,
-      "rss_before_mb": 206.09,
+      "rss_before_mb": 178.14,
       "steps": {
         "upload": {
           "step": "upload",
-          "duration_s": 3.838,
+          "duration_s": 4.059,
           "status": 200,
-          "peak_rss_mb": 221.74,
-          "process_hwm_mb": 224.48,
+          "peak_rss_mb": 179.34,
+          "process_hwm_mb": 179.35,
           "error": null,
-          "dataset_id": "03db7f73-8afc-47f8-bc5c-c43bc4c2e309"
+          "dataset_id": "36474b8a-12b8-4ab5-a86e-c45fb4a67016"
         },
         "profile": {
           "step": "profile",
-          "duration_s": 0.452,
+          "duration_s": 0.345,
           "status": 200,
-          "peak_rss_mb": 221.61,
-          "process_hwm_mb": 224.55,
+          "peak_rss_mb": 176.27,
+          "process_hwm_mb": 179.35,
           "error": null
         },
         "suggestions": {
           "step": "suggestions",
-          "duration_s": 2.273,
+          "duration_s": 1.262,
           "status": 200,
-          "peak_rss_mb": 226.03,
-          "process_hwm_mb": 229.84,
+          "peak_rss_mb": 182.34,
+          "process_hwm_mb": 182.47,
           "error": null,
-          "payload_kb": 2308.7,
+          "payload_kb": 311.3,
           "steps_count": 59,
           "source": "ai"
         },
         "preview": {
           "step": "preview",
-          "duration_s": 9.583,
+          "duration_s": 1.175,
           "status": 200,
-          "peak_rss_mb": 421.68,
-          "process_hwm_mb": 423.22,
+          "peak_rss_mb": 190.43,
+          "process_hwm_mb": 191.07,
           "error": null,
-          "payload_kb": 1058.9
+          "payload_kb": 25.5
         },
         "apply": {
           "step": "apply",
-          "duration_s": 26.421,
+          "duration_s": 4.812,
           "status": 200,
-          "peak_rss_mb": 520.63,
-          "process_hwm_mb": 521.49,
+          "peak_rss_mb": 200.86,
+          "process_hwm_mb": 210.11,
           "error": null,
           "cleaned_rows": 9901,
-          "save_s": 0.34,
-          "apply_s": 26.081
+          "save_s": 0.181,
+          "apply_s": 4.631
         },
         "export_csv": {
           "step": "export_csv",
-          "duration_s": 1.387,
+          "duration_s": 0.136,
           "status": 200,
-          "peak_rss_mb": 496.39,
-          "process_hwm_mb": 521.49,
+          "peak_rss_mb": 186.65,
+          "process_hwm_mb": 210.11,
           "error": null,
           "export_mb": 4.33
         },
         "export_xlsx": {
           "step": "export_xlsx",
-          "duration_s": 10.878,
+          "duration_s": 9.515,
           "status": 200,
-          "peak_rss_mb": 695.82,
-          "process_hwm_mb": 695.82,
+          "peak_rss_mb": 396.59,
+          "process_hwm_mb": 396.59,
           "error": null,
           "export_mb": 2.43
         }
       },
       "stopped_reason": null,
       "server_traceback": null,
-      "peak_rss_mb": 695.82,
-      "rss_after_mb": 642.07
+      "peak_rss_mb": 396.59,
+      "rss_after_mb": 341.84
     },
     {
       "series": "xlsx",
@@ -387,58 +727,319 @@
       "rows": 50000,
       "file": "messy_50k.xlsx",
       "file_mb": 5.44,
-      "rss_before_mb": 642.07,
+      "rss_before_mb": 341.84,
       "steps": {
         "upload": {
           "step": "upload",
-          "duration_s": 17.036,
+          "duration_s": 16.269,
           "status": 200,
-          "peak_rss_mb": 749.08,
-          "process_hwm_mb": 757.66,
+          "peak_rss_mb": 352.06,
+          "process_hwm_mb": 396.59,
           "error": null,
-          "dataset_id": "2249fb4b-c0ae-428f-9eff-005267bd9515"
+          "dataset_id": "09715a65-5475-421f-a71d-7a9e21f626c0"
         },
         "profile": {
           "step": "profile",
-          "duration_s": 2.014,
+          "duration_s": 1.172,
           "status": 200,
-          "peak_rss_mb": 741.48,
-          "process_hwm_mb": 757.66,
+          "peak_rss_mb": 264.84,
+          "process_hwm_mb": 396.59,
           "error": null
         },
         "suggestions": {
           "step": "suggestions",
-          "duration_s": 9.796,
+          "duration_s": 4.931,
           "status": 200,
-          "peak_rss_mb": 744.19,
-          "process_hwm_mb": 757.66,
+          "peak_rss_mb": 293.3,
+          "process_hwm_mb": 396.59,
           "error": null,
-          "payload_kb": 11546.5,
+          "payload_kb": 311.3,
           "steps_count": 59,
           "source": "ai"
         },
         "preview": {
           "step": "preview",
-          "duration_s": 48.449,
+          "duration_s": 5.184,
           "status": 200,
-          "peak_rss_mb": 1662.73,
-          "process_hwm_mb": 1665.86,
+          "peak_rss_mb": 318.98,
+          "process_hwm_mb": 396.59,
           "error": null,
-          "payload_kb": 5307.2
+          "payload_kb": 26.0
         },
         "apply": {
           "step": "apply",
-          "duration_s": 125.849,
-          "status": null,
-          "peak_rss_mb": 2028.62,
-          "process_hwm_mb": 2031.03,
-          "error": "TIMEOUT (> 125s)"
+          "duration_s": 21.87,
+          "status": 200,
+          "peak_rss_mb": 374.8,
+          "process_hwm_mb": 410.01,
+          "error": null,
+          "cleaned_rows": 49502,
+          "save_s": 0.323,
+          "apply_s": 21.546
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.647,
+          "status": 200,
+          "peak_rss_mb": 292.42,
+          "process_hwm_mb": 410.01,
+          "error": null,
+          "export_mb": 21.71
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 48.848,
+          "status": 200,
+          "peak_rss_mb": 1427.28,
+          "process_hwm_mb": 1427.28,
+          "error": null,
+          "export_mb": 12.26
         }
       },
-      "stopped_reason": "apply: TIMEOUT (> 125s)",
-      "server_traceback": "[harness] PID=22696 port=8012 db=C:\\Users\\j9698\\OneDrive\\Desktop\\data-analyst-platform\\data-analyst-platform\\loadtest\\runtime\\step3_8012.db storage=C:\\Users\\j9698\\OneDrive\\Desktop\\data-analyst-platform\\data-analyst-platform\\loadtest\\runtime\\step3_storage_8012 gemini_mock=ACTIVE",
-      "peak_rss_mb": 2031.03,
-      "rss_after_mb": 1841.94
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 1427.28,
+      "rss_after_mb": 1107.04
+    },
+    {
+      "series": "xlsx",
+      "label": "80k",
+      "rows": 80000,
+      "file": "messy_80k.xlsx",
+      "file_mb": 8.7,
+      "rss_before_mb": 1107.04,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 24.878,
+          "status": 200,
+          "peak_rss_mb": 1288.78,
+          "process_hwm_mb": 1427.28,
+          "error": null,
+          "dataset_id": "1d92d283-4515-4e40-a517-900778bc0571"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 1.869,
+          "status": 200,
+          "peak_rss_mb": 1297.05,
+          "process_hwm_mb": 1427.28,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 7.333,
+          "status": 200,
+          "peak_rss_mb": 1319.85,
+          "process_hwm_mb": 1427.28,
+          "error": null,
+          "payload_kb": 311.2,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 8.072,
+          "status": 200,
+          "peak_rss_mb": 1405.01,
+          "process_hwm_mb": 1427.28,
+          "error": null,
+          "payload_kb": 26.2
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 34.228,
+          "status": 200,
+          "peak_rss_mb": 1514.2,
+          "process_hwm_mb": 1571.53,
+          "error": null,
+          "cleaned_rows": 79204,
+          "save_s": 0.336,
+          "apply_s": 33.891
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.32,
+          "status": 200,
+          "peak_rss_mb": 1430.05,
+          "process_hwm_mb": 1571.53,
+          "error": null,
+          "export_mb": 34.73
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 80.781,
+          "status": 200,
+          "peak_rss_mb": 2122.36,
+          "process_hwm_mb": 2122.36,
+          "error": null,
+          "export_mb": 19.64
+        }
+      },
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 2122.36,
+      "rss_after_mb": 1613.48
+    },
+    {
+      "series": "xlsx",
+      "label": "90k",
+      "rows": 90000,
+      "file": "messy_90k.xlsx",
+      "file_mb": 9.78,
+      "rss_before_mb": 1613.48,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 28.071,
+          "status": 200,
+          "peak_rss_mb": 1812.55,
+          "process_hwm_mb": 2122.36,
+          "error": null,
+          "dataset_id": "b74b08f7-74f4-4921-b1c0-b9e594769f6b"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 2.184,
+          "status": 200,
+          "peak_rss_mb": 1805.77,
+          "process_hwm_mb": 2122.36,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 8.268,
+          "status": 200,
+          "peak_rss_mb": 1849.65,
+          "process_hwm_mb": 2122.36,
+          "error": null,
+          "payload_kb": 311.7,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 9.207,
+          "status": 200,
+          "peak_rss_mb": 1950.24,
+          "process_hwm_mb": 2122.36,
+          "error": null,
+          "payload_kb": 26.1
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 39.288,
+          "status": 200,
+          "peak_rss_mb": 2070.18,
+          "process_hwm_mb": 2133.14,
+          "error": null,
+          "cleaned_rows": 89104,
+          "save_s": 0.614,
+          "apply_s": 38.674
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.341,
+          "status": 200,
+          "peak_rss_mb": 1978.77,
+          "process_hwm_mb": 2133.14,
+          "error": null,
+          "export_mb": 39.08
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 209.583,
+          "status": 200,
+          "peak_rss_mb": 2558.67,
+          "process_hwm_mb": 2560.09,
+          "error": null,
+          "export_mb": 22.1
+        }
+      },
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 2560.09,
+      "rss_after_mb": 1979.64
+    },
+    {
+      "series": "xlsx",
+      "label": "100k",
+      "rows": 100000,
+      "file": "messy_100k.xlsx",
+      "file_mb": 10.87,
+      "rss_before_mb": 1979.64,
+      "steps": {
+        "upload": {
+          "step": "upload",
+          "duration_s": 33.386,
+          "status": 200,
+          "peak_rss_mb": 2211.92,
+          "process_hwm_mb": 2560.09,
+          "error": null,
+          "dataset_id": "e3c28ac0-dfaf-4a87-bc45-3513ac72d4ed"
+        },
+        "profile": {
+          "step": "profile",
+          "duration_s": 2.478,
+          "status": 200,
+          "peak_rss_mb": 2180.73,
+          "process_hwm_mb": 2560.09,
+          "error": null
+        },
+        "suggestions": {
+          "step": "suggestions",
+          "duration_s": 9.432,
+          "status": 200,
+          "peak_rss_mb": 2208.17,
+          "process_hwm_mb": 2560.09,
+          "error": null,
+          "payload_kb": 311.3,
+          "steps_count": 59,
+          "source": "ai"
+        },
+        "preview": {
+          "step": "preview",
+          "duration_s": 10.67,
+          "status": 200,
+          "peak_rss_mb": 2312.48,
+          "process_hwm_mb": 2560.09,
+          "error": null,
+          "payload_kb": 26.2
+        },
+        "apply": {
+          "step": "apply",
+          "duration_s": 44.262,
+          "status": 200,
+          "peak_rss_mb": 2414.52,
+          "process_hwm_mb": 2560.09,
+          "error": null,
+          "cleaned_rows": 99004,
+          "save_s": 0.906,
+          "apply_s": 43.355
+        },
+        "export_csv": {
+          "step": "export_csv",
+          "duration_s": 0.422,
+          "status": 200,
+          "peak_rss_mb": 2263.8,
+          "process_hwm_mb": 2560.09,
+          "error": null,
+          "export_mb": 43.42
+        },
+        "export_xlsx": {
+          "step": "export_xlsx",
+          "duration_s": 104.473,
+          "status": 200,
+          "peak_rss_mb": 2733.67,
+          "process_hwm_mb": 2733.67,
+          "error": null,
+          "export_mb": 24.56
+        }
+      },
+      "stopped_reason": null,
+      "server_traceback": null,
+      "peak_rss_mb": 2733.67,
+      "rss_after_mb": 2091.38
     }
   ]
 }

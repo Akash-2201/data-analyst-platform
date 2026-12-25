@@ -30,8 +30,8 @@ RUNTIME_DIR = LOADTEST_DIR / "runtime"
 HARNESS_SCRIPT = LOADTEST_DIR / "server_harness.py"
 RESULTS_FILE = LOADTEST_DIR / "step3_results.json"
 
-TIMEOUT_LIMIT_SEC = 120.0
-HTTP_TIMEOUT_SEC = 125.0
+TIMEOUT_LIMIT_SEC = 600.0
+HTTP_TIMEOUT_SEC = 610.0
 
 sys.path.insert(0, str(LOADTEST_DIR))
 from auth_tokens import get_two_account_sessions  # noqa: E402
@@ -448,6 +448,8 @@ def main() -> None:
         ("1k", 1_000, DATA_DIR / "messy_1k.csv"),
         ("10k", 10_000, DATA_DIR / "messy_10k.csv"),
         ("50k", 50_000, DATA_DIR / "messy_50k.csv"),
+        ("80k", 80_000, DATA_DIR / "messy_80k.csv"),
+        ("90k", 90_000, DATA_DIR / "messy_90k.csv"),
         ("100k", 100_000, DATA_DIR / "messy_100k.csv"),
         ("500k", 500_000, DATA_DIR / "messy_500k.csv"),
         ("1m", 1_000_000, DATA_DIR / "messy_1m.csv"),
@@ -456,6 +458,8 @@ def main() -> None:
         ("1k", 1_000, DATA_DIR / "messy_1k.xlsx"),
         ("10k", 10_000, DATA_DIR / "messy_10k.xlsx"),
         ("50k", 50_000, DATA_DIR / "messy_50k.xlsx"),
+        ("80k", 80_000, DATA_DIR / "messy_80k.xlsx"),
+        ("90k", 90_000, DATA_DIR / "messy_90k.xlsx"),
         ("100k", 100_000, DATA_DIR / "messy_100k.xlsx"),
     ]
 

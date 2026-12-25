@@ -10,7 +10,7 @@
 - [x] STEP 3: LESS MEMORY (remove unnecessary DataFrame copies, cap DATASETS cache by memory, reload from storage on miss)
 - [x] STEP 4: SEND LESS DATA (paginate suggestions row lists, flagged values, preview changes at 50/page; Apply all & edits survive page changes)
 - [x] STEP 5: LOADING INDICATOR (spinner, elapsed time, approximate estimate, "Taking longer than expected", button disable, readable error)
-- [ ] FINAL EVIDENCE (loadtest steps 3, 4, 6 + 80k, 90k, 100k up to 600s, before/after table, golden, pytest, build, screenshots, git diff --stat, App.css 0 changes)
+- [x] FINAL EVIDENCE (loadtest steps 3, 4, 6 + 80k, 90k, 100k up to 600s, before/after table, golden, pytest, build, screenshots, git diff --stat, App.css 0 changes)
 
 ## STEP 1 Findings (`messy_10k.csv`, Gemini mocked, cProfile)
 - Profiled timings: `upload=0.4573s`, `suggestions=4.4984s`, `preview=42.0430s`, `apply=105.4760s`
@@ -54,6 +54,14 @@
 - Wired `LoadingIndicator` for upload (`Dropzone`), suggestions, preview, and apply (`PreviewPanel`), disabled action buttons while running, and added friendly network/API error messages in `frontend/src/api.js`.
 - Added `loadtest/test_loading_indicator.mjs` verifying all 4 loading indicators, over-estimate state, disabled buttons, readable error banner, and capturing screenshots (`loadtest/runtime/screenshots/*.png`).
 - Verified: 7/7 golden comparisons PASS, 78 pytest passed (2 skipped), `npm run build` passed, `test_loading_indicator.mjs` PASSED.
+
+## FINAL EVIDENCE Summary
+- **100k x 23 CSV**: `upload=7.941s`, `profile=1.966s`, `suggestions=7.912s` (`311.7 KB` vs `23.58 MB`), `preview=8.673s` (`26.1 KB`), **`apply=13.101s`** (target < 120s met; before 50k timed out > 125.96s), `export_csv=0.695s`, `export_xlsx=98.294s`, `peak_rss=2713.01 MB`.
+- **100k x 23 XLSX**: `upload=33.386s`, `profile=2.478s`, `suggestions=9.432s`, `preview=10.670s`, **`apply=44.262s`** (target < 120s met; before 50k timed out > 125.85s), `export_csv=0.422s`, `export_xlsx=104.473s`, `peak_rss=2733.67 MB`.
+- **80k / 90k**: CSV apply `10.421s` / `11.692s`; XLSX apply `34.228s` / `39.288s`.
+- **500k CSV**: `apply=63.065s`, `export_csv=1.317s` (stopped at `export_xlsx` > 610s timeout).
+- **Browser Step 6 (100k CSV)**: Review total `13,885.6 ms` (was `25,292.4 ms`), expand `Fix individual values` `120.22 ms` / 50 rows (was `1,808.40 ms` / 1,899 rows), JS heap `13.93 MB` (was `56.34 MB`).
+- **Final Verification**: 7/7 golden comparisons PASS, 78 pytest passed (2 skipped), `npm run build` passed, `frontend/src/App.css` has 0 changes.
 
 ## Golden Inputs
 1. `backend/tests/cleaning_eval/messy_project_testing_dataset_120_rows.xlsx`

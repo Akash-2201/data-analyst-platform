@@ -21,6 +21,8 @@ const OUT_FILE = path.join(__dirname, "step6_results.json");
 
 const FILES_TO_TEST = [
   { label: "10k", rows: 10000, filePath: path.join(__dirname, "data", "messy_10k.csv") },
+  { label: "80k", rows: 80000, filePath: path.join(__dirname, "data", "messy_80k.csv") },
+  { label: "90k", rows: 90000, filePath: path.join(__dirname, "data", "messy_90k.csv") },
   { label: "100k", rows: 100000, filePath: path.join(__dirname, "data", "messy_100k.csv") },
 ];
 
@@ -105,9 +107,10 @@ async function runOneSize(browser, creds, item) {
       () => {
         const footer = document.querySelector(".review-footer");
         const loadingNote = document.querySelector(".loading-note");
+        const loadingCard = document.querySelector("[data-testid='suggestions-loading-indicator']");
         const bodyTxt = document.body.innerText || "";
         const loadingGroups = bodyTxt.includes("Loading attention groups");
-        return Boolean(footer) && !loadingNote && !loadingGroups;
+        return Boolean(footer) && !loadingNote && !loadingCard && !loadingGroups;
       },
       { timeout: 180000 }
     );
